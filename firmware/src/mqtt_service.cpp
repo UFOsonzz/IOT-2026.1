@@ -1,5 +1,4 @@
 #include "mqtt_service.h"
-#include <ArduinoJson.h>
 
 void MqttService::begin(const char* deviceId) {
     clientId_ = String("esp32-") + deviceId;
@@ -8,8 +7,10 @@ void MqttService::begin(const char* deviceId) {
     snprintf(topicAlert_, sizeof(topicAlert_), "gsp/v1/%s/alert", deviceId);
     snprintf(topicStatus_, sizeof(topicStatus_), "gsp/v1/%s/status", deviceId);
 
+    mqttClient_.begin(wifiClient_);
     mqttClient_.setKeepAlive(MQTT_KEEPALIVE_SEC);
-    mqttClient_.setBufferSize(MQTT_BUFFER_SIZE);
+    mqttClient_.setTimeout(MQTT_ACK_TIMEOUT_MS);
+    mqttClient_.setWill(topicStatus_, "{\"state\":\"OFFLINE\"}", true, MQTT_QOS_AT_LEAST_ONCE);
 }
 
 void MqttService::loop() {
@@ -31,27 +32,27 @@ bool MqttService::ensureConnected(const String& brokerIp) {
     }
 
     currentBrokerIp_ = brokerIp;
-    mqttClient_.setServer(currentBrokerIp_.c_str(), MQTT_PORT);
+    mqttClient_.setHost(currentBrokerIp_.c_str(), MQTT_PORT);
 
-    const char* lwtPayload = "{\"state\":\"OFFLINE\"}";
-    const bool connected = mqttClient_.connect(
-        clientId_.c_str(),
-        nullptr,
-        nullptr,
-        topicStatus_,
-        1,
-        true,
-        lwtPayload
-    );
-
-    if (connected) {
-        Serial.printf("[MQTT] Connected to %s:%u -> LWT ONLINE published\n", currentBrokerIp_.c_str(), MQTT_PORT);
-        mqttClient_.publish(topicStatus_, "{\"state\":\"ONLINE\"}", true);
-        return true;
+    if (mqttClient_.connect(clientId_.c_str())) {
+        Serial.printf("[MQTT] Connected to %s:%u\n", currentBrokerIp_.c_str(), MQTT_PORT);
+        return mqttClient_.publish(topicStatus_, "{\"state\":\"ONLINE\"}", true, MQTT_QOS_AT_LEAST_ONCE);
     }
 
-    Serial.printf("[MQTT] Connect failed to %s:%u (rc=%d)\n", currentBrokerIp_.c_str(), MQTT_PORT, mqttClient_.state());
+    Serial.printf("[MQTT] Connect failed to %s:%u (err=%d rc=%d)\n", currentBrokerIp_.c_str(), MQTT_PORT,
+                  mqttClient_.lastError(), mqttClient_.returnCode());
     return false;
+}
+
+bool MqttService::publishJson(const char* topic, const JsonDocument& doc) {
+    char payload[768];
+    const size_t len = measureJson(doc);
+    if (len >= sizeof(payload)) {
+        Serial.printf("[MQTT ERROR] Payload too large (%u bytes)\n", static_cast<unsigned>(len));
+        return false;
+    }
+    serializeJson(doc, payload, sizeof(payload));
+    return mqttClient_.publish(topic, payload, static_cast<int>(len), false, MQTT_QOS_AT_LEAST_ONCE);
 }
 
 bool MqttService::publishTelemetry(const TelemetryPacket& pkt) {
@@ -66,26 +67,17 @@ bool MqttService::publishTelemetry(const TelemetryPacket& pkt) {
     doc["sha256_hash"] = pkt.sha256_hash;
     doc["ecdsa_sig"]   = pkt.ecdsa_sig;
 
-    char jsonBuf[512];
-    const size_t len = serializeJson(doc, jsonBuf, sizeof(jsonBuf));
-    const char* targetTopic = pkt.is_backfill ? topicSync_ : topicTelemetry_;
-    const bool pubOk = mqttClient_.publish(targetTopic, reinterpret_cast<const uint8_t*>(jsonBuf), len, false);
+    if (!publishJson(pkt.is_backfill ? topicSync_ : topicTelemetry_, doc)) return false;
+    if (pkt.alert_code == 0) return true;
 
-    if (pubOk && pkt.alert_code > 0) {
-        JsonDocument alertDoc;
-        alertDoc["device_id"]  = pkt.device_id;
-        alertDoc["seq_no"]     = pkt.seq_no;
-        alertDoc["ts_rtc"]     = pkt.ts_rtc;
-        alertDoc["alert_code"] = pkt.alert_code;
-        alertDoc["severity"]   = "CRITICAL";
-        alertDoc["temp_c"]     = serialized(String(pkt.temp_c, 2));
-        alertDoc["hum_pct"]    = serialized(String(pkt.hum_pct, 2));
-        alertDoc["message"]    = "Canh bao vuot nguong nhiet do GSP tai thiet bi bien!";
-
-        char alertBuf[384];
-        const size_t alertLen = serializeJson(alertDoc, alertBuf, sizeof(alertBuf));
-        mqttClient_.publish(topicAlert_, reinterpret_cast<const uint8_t*>(alertBuf), alertLen, false);
-    }
-
-    return pubOk;
+    JsonDocument alertDoc;
+    alertDoc["device_id"]  = pkt.device_id;
+    alertDoc["seq_no"]     = pkt.seq_no;
+    alertDoc["ts_rtc"]     = pkt.ts_rtc;
+    alertDoc["alert_code"] = pkt.alert_code;
+    alertDoc["severity"]   = "CRITICAL";
+    alertDoc["temp_c"]     = serialized(String(pkt.temp_c, 2));
+    alertDoc["hum_pct"]    = serialized(String(pkt.hum_pct, 2));
+    alertDoc["message"]    = "Canh bao vuot nguong nhiet do GSP tai thiet bi bien!";
+    return publishJson(topicAlert_, alertDoc);
 }

@@ -54,6 +54,8 @@
 constexpr uint16_t MQTT_PORT              = 1883;
 constexpr uint16_t MQTT_KEEPALIVE_SEC     = 30;
 constexpr uint16_t MQTT_BUFFER_SIZE       = 1024;
+constexpr uint32_t MQTT_ACK_TIMEOUT_MS    = 3000;
+constexpr uint8_t  MQTT_QOS_AT_LEAST_ONCE = 1;
 constexpr uint16_t UDP_DISCOVERY_PORT     = 8888;
 constexpr uint32_t WIFI_RESET_HOLD_MS     = 5000;
 constexpr uint32_t MQTT_RECONNECT_MS      = 3000;
