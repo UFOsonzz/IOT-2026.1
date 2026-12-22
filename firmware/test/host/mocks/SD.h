@@ -39,6 +39,7 @@ public:
     bool inserted = true, mounted = false;
     long writeBudget = -1; // -1: unlimited
     int mountAttempts = 0;
+    size_t badFrom = 0, badTo = 0; // Unreadable byte range (damaged sectors).
 
     bool begin(int, MockSPI&, uint32_t) { ++mountAttempts; return mounted = inserted; }
     void end() { mounted = false; }
@@ -73,6 +74,7 @@ inline size_t File::write(const uint8_t* bytes, size_t len) {
 inline int File::read() {
     if (!sd_ || !sd_->usable()) return -1;
     const std::string& data = sd_->files[path_];
+    if (pos_ >= sd_->badFrom && pos_ < sd_->badTo) return -1;
     return pos_ < data.size() ? static_cast<uint8_t>(data[pos_++]) : -1;
 }
 inline size_t File::size() const { return sd_ && sd_->usable() ? sd_->files[path_].size() : 0; }

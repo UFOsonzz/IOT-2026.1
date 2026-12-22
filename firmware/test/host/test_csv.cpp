@@ -4,7 +4,7 @@
 
 static void testCsvCodec() {
     const std::string line = csvLine(packet(1042));
-    assert(line == "GSP-TRUCK-01,1042,1761537220,4.25,62.50,4.12,0," + std::string(64, 'a') + ",3045022100ab");
+    assert(line == "GSP-TRUCK-01,1042,1761537220,4.25,62.50,4.12,0," + std::string(64, 'a') + ",3006020101020101");
 
     TelemetryPacket out;
     assert(gsp::decodeTelemetryCsv(line.c_str(), out));
@@ -19,6 +19,21 @@ static void testCsvCodec() {
     char tiny[20];
     assert(gsp::encodeTelemetryCsv(packet(1), tiny, sizeof(tiny)) == 0);
     std::puts("PASS CSV codec: exact layout, lossless -40..125C round trip, overflow rejected");
+}
+
+// A cut copy that decoded would reach the database first and shadow the intact record.
+static void testEveryTruncationIsRejected() {
+    TelemetryPacket out;
+    TelemetryPacket unsignedPacket = packet(1);
+    std::strcpy(unsignedPacket.ecdsa_sig, "UNSIGNED");
+    for (const TelemetryPacket& p : {packet(1), unsignedPacket}) {
+        const std::string line = csvLine(p);
+        assert(gsp::decodeTelemetryCsv(line.c_str(), out));
+        for (size_t len = 0; len < line.size(); ++len) {
+            assert(!gsp::decodeTelemetryCsv(line.substr(0, len).c_str(), out));
+        }
+    }
+    std::puts("PASS CSV codec: a line cut at any byte is rejected");
 }
 
 static void testCsvRejectsMalformed() {
@@ -44,5 +59,6 @@ static void testCsvRejectsMalformed() {
 
 int main() {
     testCsvCodec();
+    testEveryTruncationIsRejected();
     testCsvRejectsMalformed();
 }

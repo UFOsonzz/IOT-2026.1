@@ -26,12 +26,18 @@ private:
     bool mount();
     bool prepareJournal();
     void loadOffset();
+    bool skipDamagedSector();
     void fail(const char* reason);
 
     bool ready_ = false;
+    bool appendable_ = false; // False while a torn last line could not be terminated.
     uint32_t lastMountMs_ = 0;
     uint32_t size_ = 0;
     uint32_t offset_ = 0;
     uint32_t savedOffset_ = 0;
     uint32_t peekedEnd_ = 0;
+    uint32_t lastSaveFailMs_ = 0;
+    bool saveFailed_ = false;
+    uint32_t stuckOffset_ = 0;
+    uint8_t stuckReads_ = 0;
 };

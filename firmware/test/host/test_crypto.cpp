@@ -45,7 +45,7 @@ static void writeVectors(const char* path) {
     out << "{\n  \"public_key_pem\": \"" << pem << "\",\n  \"packets\": [\n";
     const float temps[] = {4.25f, 9.5f, -0.004f, -20.1f};
     for (size_t i = 0; i < 4; ++i) {
-        TelemetryPacket p = packet(1042 + i, roundf(temps[i] * 100.0f) / 100.0f);
+        TelemetryPacket p = packet(1042 + i, roundf(temps[i] * 100.0f) / 100.0f + 0.0f);
         assert(crypto::signTelemetryPacket(p));
         char line[640];
         std::snprintf(line, sizeof(line),

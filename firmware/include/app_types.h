@@ -13,6 +13,9 @@ struct SensorReading {
     bool batteryOk = false;
 };
 
+// Stored in ecdsa_sig when the device could not sign the packet.
+constexpr char UNSIGNED_SIGNATURE[] = "UNSIGNED";
+
 struct TelemetryPacket {
     char device_id[32];
     uint32_t seq_no;

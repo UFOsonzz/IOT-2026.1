@@ -4,7 +4,8 @@
 #include "app_types.h"
 
 // SHA-256 + ECDSA secp256r1 packet signing. The private key is generated on the chip, lives in
-// NVS and has no export path. Must be used from a single task context (Core 0) after begin().
+// NVS and is never printed or sent. NVS is not encrypted: without ESP32 flash encryption, someone
+// holding the board can still dump it over USB. Must be used from a single task context (Core 0) after begin().
 namespace crypto {
 
 constexpr size_t PUBLIC_KEY_PEM_SIZE = 256;

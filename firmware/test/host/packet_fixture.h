@@ -15,7 +15,7 @@ inline TelemetryPacket packet(uint32_t seq, float temp = 4.25f) {
     p.bat_v = 4.12f;
     p.alert_code = temp > 8 ? 1 : 0;
     std::memset(p.sha256_hash, 'a', 64);
-    std::strcpy(p.ecdsa_sig, "3045022100ab");
+    std::strcpy(p.ecdsa_sig, "3006020101020101");
     return p;
 }
 

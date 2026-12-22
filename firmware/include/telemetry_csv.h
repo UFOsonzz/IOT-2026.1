@@ -55,6 +55,17 @@ inline bool copyToken(const char* text, char (&out)[N]) {
     return true;
 }
 
+// The signature is the last column, so a line cut by power loss ends inside it. DER carries its
+// own length ("30 <len> ..."), which tells a complete signature from a cut one.
+inline bool isCompleteSignature(const char* text) {
+    if (strcmp(text, UNSIGNED_SIGNATURE) == 0) return true;
+    const size_t len = strlen(text);
+    if (len < 4 || strncmp(text, "30", 2) != 0) return false;
+    if (strspn(text, "0123456789abcdef") != len) return false;
+    const char lengthByte[] = {text[2], text[3], '\0'};
+    return len == 4 + 2 * strtoul(lengthByte, nullptr, 16);
+}
+
 } // namespace csv_detail
 
 // Only the format is validated here. A well-formed line whose values were edited is still
@@ -87,7 +98,7 @@ inline bool decodeTelemetryCsv(const char* line, TelemetryPacket& out) {
         && parseFloat(fields[5], pkt.bat_v)
         && parseUint(fields[6], UINT8_MAX, alert)
         && copyToken(fields[7], pkt.sha256_hash) && strlen(pkt.sha256_hash) == 64
-        && copyToken(fields[8], pkt.ecdsa_sig);
+        && copyToken(fields[8], pkt.ecdsa_sig) && isCompleteSignature(pkt.ecdsa_sig);
     if (!ok) return false;
 
     pkt.alert_code = static_cast<uint8_t>(alert);

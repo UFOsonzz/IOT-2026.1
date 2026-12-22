@@ -2,6 +2,7 @@
 #include "packet_fixture.h"
 #include <SD.h>
 #include <cstdio>
+#include <vector>
 
 uint32_t mockMillis = 1000;
 time_t mockUtc = 0;
@@ -144,6 +145,70 @@ static void testCorruptLinesSkipped() {
     std::puts("PASS sync: truncated and overlong lines skipped, following record delivered");
 }
 
+// Drains the journal the way Core 1 does, including remounts; returns the delivered seq_no list.
+static std::vector<uint32_t> drain(OfflineBuffer& buffer) {
+    std::vector<uint32_t> seqs;
+    TelemetryPacket out;
+    for (int i = 0; i < 200; ++i) {
+        if (buffer.peek(out) == OfflineBuffer::ReadResult::RECORD) {
+            seqs.push_back(out.seq_no);
+            buffer.commit();
+        }
+        buffer.saveOffset();
+        mockMillis += SD_REMOUNT_MS;
+        buffer.maintain();
+    }
+    return seqs;
+}
+
+static void testReadOnlyCardStillDrains() {
+    SD = MockSD();
+    OfflineBuffer buffer;
+    buffer.begin();
+    for (uint32_t seq = 1; seq <= 5; ++seq) assert(buffer.append(packet(seq)));
+    SD.writeBudget = 0; // Full or worn-out card: reads work, writes do not.
+    assert((drain(buffer) == std::vector<uint32_t>{1, 2, 3, 4, 5})); // Each once, no resend loop.
+
+    SD.files[JOURNAL] += "GSP-TRUCK-01,6"; // Torn tail that cannot be repaired either.
+    OfflineBuffer rebooted;
+    rebooted.begin();
+    assert((drain(rebooted) == std::vector<uint32_t>{1, 2, 3, 4, 5}));
+    assert(!rebooted.append(packet(7)));
+
+    SD.writeBudget = -1;
+    mockMillis += SD_REMOUNT_MS;
+    rebooted.maintain();
+    assert(rebooted.append(packet(7)));
+    std::puts("PASS sync: card that cannot be written still drains once, appends resume later");
+}
+
+static void testBadSectorIsSkipped() {
+    SD = MockSD();
+    OfflineBuffer buffer;
+    buffer.begin();
+    for (uint32_t seq = 1; seq <= 30; ++seq) assert(buffer.append(packet(seq)));
+    SD.badFrom = 1024;
+    SD.badTo = 1536;
+    const std::vector<uint32_t> seqs = drain(buffer);
+    assert(seqs.front() == 1 && seqs.back() == 30 && seqs.size() >= 24);
+    for (size_t i = 1; i < seqs.size(); ++i) assert(seqs[i] > seqs[i - 1]);
+    assert(buffer.pendingBytes() == 0);
+
+    // Everything unreadable looks like a dead card, not a bad sector: nothing is marked synced.
+    SD = MockSD();
+    OfflineBuffer dead;
+    dead.begin();
+    for (uint32_t seq = 1; seq <= 5; ++seq) assert(dead.append(packet(seq)));
+    SD.badFrom = 128;
+    SD.badTo = 1u << 30;
+    assert(drain(dead).empty());
+    SD.badTo = 0;
+    mockMillis += SD_REMOUNT_MS;
+    dead.maintain();
+    assert(drain(dead).size() == 5);
+    std::puts("PASS sync: damaged sector skipped after retries, dead card loses nothing");
+}
+
 int main() {
     testAppend();
     testPowerLossMidWrite();
@@ -151,4 +216,6 @@ int main() {
     testReadAndOffset();
     testOffsetPowerLoss();
     testCorruptLinesSkipped();
+    testReadOnlyCardStillDrains();
+    testBadSectorIsSkipped();
 }

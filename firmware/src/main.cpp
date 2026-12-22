@@ -19,6 +19,12 @@ TelemetryUplink   g_uplink(g_mqtt, g_offlineBuffer);
 QueueHandle_t     g_telemetryQueue = nullptr;
 SequenceStore     g_sequence;
 
+// Two decimals, as signed. Adding +0.0f turns -0.0f into 0.0f: SQL has no negative zero, so a
+// signature over "-0.00" could not be re-verified from the database.
+float roundToCenti(float value) {
+    return roundf(value * 100.0f) / 100.0f + 0.0f;
+}
+
 // Only the public half can be printed; it is registered in devices.ecdsa_pub_key.
 bool handleCryptoCommand(const char* command) {
     if (strcmp(command, "PUBKEY") != 0) return false;
@@ -53,9 +59,9 @@ void sensingTask(void* pvParameters) {
             strncpy(pkt.device_id, DEVICE_ID, sizeof(pkt.device_id) - 1);
             pkt.seq_no     = g_sequence.next();
             pkt.ts_rtc     = r.epoch;
-            pkt.temp_c     = roundf(r.temp * 100.0f) / 100.0f;
-            pkt.hum_pct    = roundf(r.hum * 100.0f) / 100.0f;
-            pkt.bat_v      = roundf(r.battery * 100.0f) / 100.0f;
+            pkt.temp_c     = roundToCenti(r.temp);
+            pkt.hum_pct    = roundToCenti(r.hum);
+            pkt.bat_v      = roundToCenti(r.battery);
             pkt.alert_code = r.alert;
 
             if (!crypto::signTelemetryPacket(pkt)) {

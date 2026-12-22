@@ -102,4 +102,7 @@ constexpr uint32_t SEQUENCE_INITIAL       = 1000;
 // MicroSD offline buffer
 constexpr uint32_t SD_SPI_HZ              = 4000000;
 constexpr uint32_t SD_REMOUNT_MS          = 15000;
+constexpr uint8_t  SD_MAX_READ_RETRIES    = 3;    // Số lần đọc lại một vị trí trước khi bỏ qua sector hỏng
+constexpr uint32_t SD_SECTOR_BYTES        = 512;
+constexpr uint8_t  SD_MAX_SKIP_SECTORS    = 64;   // Hỏng liên tiếp nhiều hơn mức này: coi như thẻ lỗi, không bỏ qua
 constexpr uint8_t  SYNC_BATCH_RECORDS     = 10;   // Nhỏ để bản tin thời gian thực luôn được ưu tiên

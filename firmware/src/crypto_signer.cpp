@@ -17,7 +17,6 @@ namespace {
 constexpr char   NVS_NAMESPACE[]     = "gsp_ecdsa";
 constexpr char   NVS_KEY_PRIVATE[]   = "priv_der";
 constexpr char   RNG_LABEL[]         = "gsp-edge-node";
-constexpr char   UNSIGNED_MARKER[]   = "UNSIGNED";
 constexpr size_t PRIVATE_DER_MAX     = 160;
 constexpr size_t SHA256_SIZE         = 32;
 constexpr size_t CURVE_BITS          = 256;
@@ -153,7 +152,7 @@ bool signTelemetryPacket(TelemetryPacket& pkt) {
              pkt.alert_code);
     Serial.printf("[Core 0] Canonical: %s\n", canonicalStr);
 
-    snprintf(pkt.ecdsa_sig, sizeof(pkt.ecdsa_sig), "%s", UNSIGNED_MARKER);
+    snprintf(pkt.ecdsa_sig, sizeof(pkt.ecdsa_sig), "%s", UNSIGNED_SIGNATURE);
 
     uint8_t digest[SHA256_SIZE];
     if (!succeeded(mbedtls_sha256(reinterpret_cast<const unsigned char*>(canonicalStr),

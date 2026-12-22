@@ -98,9 +98,10 @@ bool OfflineBuffer::mount() {
 }
 
 // Creates the header, or terminates a line left half-written by a power cut so that the
-// next record starts on a clean line.
+// next record starts on a clean line. A card that cannot be written is still drained.
 bool OfflineBuffer::prepareJournal() {
     if (!fileSize(JOURNAL_PATH, size_)) return false;
+    appendable_ = true;
 
     if (size_ == 0) {
         const String header = String(gsp::TELEMETRY_CSV_HEADER) + "\n";
@@ -110,7 +111,7 @@ bool OfflineBuffer::prepareJournal() {
         if (!byteAt(JOURNAL_PATH, size_ - 1, last)) return false;
         if (last != '\n') {
             Serial.println(F("[SD] Repairing half-written record"));
-            if (!appendText(JOURNAL_PATH, "\n", 1)) return false;
+            appendable_ = appendText(JOURNAL_PATH, "\n", 1);
         }
     }
     if (!fileSize(JOURNAL_PATH, size_) || size_ == 0) return false;
@@ -131,7 +132,14 @@ void OfflineBuffer::loadOffset() {
     if (!startsLine(start)) start = 0;
 
     uint32_t stored = 0;
-    if (readOffsetFile(OFFSET_PATH, stored) || readOffsetFile(OFFSET_TMP_PATH, stored)) {
+    bool found = readOffsetFile(OFFSET_PATH, stored);
+    if (!found && readOffsetFile(OFFSET_TMP_PATH, stored)) {
+        // Finish the swap interrupted by a power cut, before the next save reuses the temp file.
+        found = true;
+        if (SD.exists(OFFSET_PATH)) SD.remove(OFFSET_PATH);
+        SD.rename(OFFSET_TMP_PATH, OFFSET_PATH);
+    }
+    if (found) {
         if (startsLine(stored)) start = stored;
         else Serial.println(F("[SD] Sync offset does not match journal; resending all"));
     }
@@ -147,6 +155,10 @@ void OfflineBuffer::fail(const char* reason) {
 
 bool OfflineBuffer::append(const TelemetryPacket& pkt) {
     if (!ready_) return false;
+    if (!appendable_) {
+        fail("Last line cannot be repaired");
+        return false;
+    }
 
     char line[gsp::TELEMETRY_CSV_MAX_LINE + 1];
     size_t len = gsp::encodeTelemetryCsv(pkt, line, gsp::TELEMETRY_CSV_MAX_LINE);
@@ -167,6 +179,23 @@ bool OfflineBuffer::append(const TelemetryPacket& pkt) {
     return true;
 }
 
+// Moves past an unreadable sector to the next readable one; the partial line found there is
+// rejected by the decoder. Refuses when nothing nearby is readable: that is a failing card.
+bool OfflineBuffer::skipDamagedSector() {
+    uint32_t position = offset_;
+    for (uint8_t i = 0; i < SD_MAX_SKIP_SECTORS; ++i) {
+        position = (position / SD_SECTOR_BYTES + 1) * SD_SECTOR_BYTES;
+        if (position >= size_) return false;
+        char ignored;
+        if (!byteAt(JOURNAL_PATH, position, ignored)) continue;
+        Serial.printf("[SD ERROR] Damaged area skipped: bytes %lu-%lu\n",
+                      static_cast<unsigned long>(offset_), static_cast<unsigned long>(position));
+        offset_ = peekedEnd_ = position;
+        return true;
+    }
+    return false;
+}
+
 OfflineBuffer::ReadResult OfflineBuffer::peek(TelemetryPacket& out) {
     if (!ready_) return ReadResult::IO_ERROR;
     if (offset_ >= size_) return ReadResult::EMPTY;
@@ -181,8 +210,17 @@ OfflineBuffer::ReadResult OfflineBuffer::peek(TelemetryPacket& out) {
     while (offset_ < size_) {
         const size_t consumed = readLine(file, line, sizeof(line));
         if (consumed == 0) {
+            const bool reachedEnd = file.position() >= size_;
             file.close();
-            fail("Journal ended unexpectedly");
+            if (reachedEnd) return ReadResult::EMPTY; // Torn last line on a write-protected card.
+
+            stuckReads_ = (offset_ == stuckOffset_) ? stuckReads_ + 1 : 1;
+            stuckOffset_ = offset_;
+            if (stuckReads_ >= SD_MAX_READ_RETRIES) {
+                stuckReads_ = 0;
+                if (skipDamagedSector()) return ReadResult::IO_ERROR; // Next call continues there.
+            }
+            fail("Journal read failed");
             return ReadResult::IO_ERROR;
         }
         if (gsp::decodeTelemetryCsv(line, out)) {
@@ -206,10 +244,12 @@ void OfflineBuffer::commit() {
 }
 
 // The new value is complete in the temporary file before the old one is removed, so one valid
-// copy exists at every instant.
+// copy exists at every instant. A failed write keeps the card mounted and the offset in RAM:
+// unmounting would reload the old offset and resend the same records forever.
 bool OfflineBuffer::saveOffset() {
     if (!ready_) return false;
     if (offset_ == savedOffset_) return true;
+    if (saveFailed_ && millis() - lastSaveFailMs_ < SD_REMOUNT_MS) return false;
 
     char text[16];
     const int len = snprintf(text, sizeof(text), "%lu\n", static_cast<unsigned long>(offset_));
@@ -217,8 +257,10 @@ bool OfflineBuffer::saveOffset() {
     const bool saved = appendText(OFFSET_TMP_PATH, text, len)
         && (!SD.exists(OFFSET_PATH) || SD.remove(OFFSET_PATH))
         && SD.rename(OFFSET_TMP_PATH, OFFSET_PATH);
+    saveFailed_ = !saved;
     if (!saved) {
-        fail("Sync offset write failed");
+        lastSaveFailMs_ = millis();
+        Serial.println(F("[SD ERROR] Sync offset not saved; keeping it in RAM"));
         return false;
     }
     savedOffset_ = offset_;
