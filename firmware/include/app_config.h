@@ -97,6 +97,8 @@ constexpr uint32_t BUTTON_DEBOUNCE_MS     = 35;
 constexpr uint32_t GSP_TEST_DURATION_MS   = 15000;
 constexpr uint32_t STATUS_LOG_INTERVAL_MS = 10000;
 
+constexpr uint32_t SEQUENCE_INITIAL       = 1000;
+
 // MicroSD offline buffer
 constexpr uint32_t SD_SPI_HZ              = 4000000;
 constexpr uint32_t SD_REMOUNT_MS          = 15000;

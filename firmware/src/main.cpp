@@ -5,6 +5,7 @@
 #include "mqtt_service.h"
 #include "offline_buffer.h"
 #include "peripheral_manager.h"
+#include "sequence_store.h"
 #include "telemetry_uplink.h"
 #include "wifi_manager.h"
 
@@ -16,7 +17,7 @@ MqttService       g_mqtt;
 OfflineBuffer     g_offlineBuffer;
 TelemetryUplink   g_uplink(g_mqtt, g_offlineBuffer);
 QueueHandle_t     g_telemetryQueue = nullptr;
-uint32_t          g_sequenceNumber = 1000;
+SequenceStore     g_sequence;
 
 // Core 0: Deterministic sensing, I2C HMI, local alarm relay, and cryptographic signing
 void sensingTask(void* pvParameters) {
@@ -41,7 +42,7 @@ void sensingTask(void* pvParameters) {
 
             TelemetryPacket pkt = {};
             strncpy(pkt.device_id, DEVICE_ID, sizeof(pkt.device_id) - 1);
-            pkt.seq_no     = ++g_sequenceNumber;
+            pkt.seq_no     = g_sequence.next();
             pkt.ts_rtc     = r.epoch;
             pkt.temp_c     = roundf(r.temp * 100.0f) / 100.0f;
             pkt.hum_pct    = roundf(r.hum * 100.0f) / 100.0f;
@@ -118,6 +119,7 @@ void setup() {
 
     g_peripherals.begin();
     g_wifi.begin();
+    g_sequence.begin();
 
     g_telemetryQueue = xQueueCreate(TELEMETRY_QUEUE_LEN, sizeof(TelemetryPacket));
     if (!g_telemetryQueue) {
