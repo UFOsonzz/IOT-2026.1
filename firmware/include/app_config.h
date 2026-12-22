@@ -18,6 +18,10 @@
 #define PIN_BTN_TEST        15  // Nút TEST giả lập 9.5°C
 #define PIN_STATUS_LED      2   // LED trạng thái hệ thống
 #define PIN_WIFI_RESET_BTN  0   // Nút BOOT giữ 5s reset cấu hình Wi-Fi
+#define PIN_SD_CS           10  // MicroSD qua FSPI (bus SPI riêng, không chung với Flash)
+#define PIN_SD_MOSI         11
+#define PIN_SD_SCK          12
+#define PIN_SD_MISO         13
 #else
 // ============================================================================
 // ESP32 Classic Pinout (ESP32-WROOM-32 / DevKit v1)
@@ -33,6 +37,10 @@
 #define PIN_BTN_TEST        25
 #define PIN_STATUS_LED      2
 #define PIN_WIFI_RESET_BTN  0
+#define PIN_SD_CS           5   // MicroSD qua VSPI
+#define PIN_SD_SCK          18
+#define PIN_SD_MISO         19
+#define PIN_SD_MOSI         23
 #endif
 
 #ifndef GSP_BATTERY_CONNECTED
@@ -86,3 +94,7 @@ constexpr uint32_t SENSOR_MAX_AGE_MS      = 5000;
 constexpr uint32_t BUTTON_DEBOUNCE_MS     = 35;
 constexpr uint32_t GSP_TEST_DURATION_MS   = 15000;
 constexpr uint32_t STATUS_LOG_INTERVAL_MS = 10000;
+
+// MicroSD offline buffer
+constexpr uint32_t SD_SPI_HZ              = 4000000;
+constexpr uint32_t SD_REMOUNT_MS          = 15000;

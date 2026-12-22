@@ -35,6 +35,12 @@
 | **Nút BOOT** | Tích hợp | **GPIO0** | **GPIO0** | Giữ 5 giây để reset cấu hình WiFi |
 | **Relay / Còi báo** | IN / Anode | **GPIO26** | **GPIO7** | Mức HIGH kích hoạt còi/đèn |
 | **Đo điện áp pin** | Cầu phân áp | **GPIO34** | **GPIO1** | Cầu phân áp 2 trở 100kΩ, tụ 100nF |
+| **Module MicroSD (SPI)** | VCC | 5V hoặc 3V3 | 5V hoặc 3V3 | Theo module: loại có IC ổn áp dùng 5V, loại không có dùng 3V3 |
+| | GND | GND | GND | Nối chung GND |
+| | CS | **GPIO5** | **GPIO10** | Chọn chip |
+| | SCK | **GPIO18** | **GPIO12** | Xung nhịp SPI 4 MHz |
+| | MISO | **GPIO19** | **GPIO13** | Dữ liệu thẻ → MCU |
+| | MOSI | **GPIO23** | **GPIO11** | Dữ liệu MCU → thẻ |
 | **LED trạng thái** | Tích hợp | **GPIO2** | **GPIO2** | Báo trạng thái hoạt động |
 
 > **Cấu hình phần mềm:** SHT30 và SHT40 dùng chung sơ đồ chân I2C. Chọn cảm biến qua `build_flags` trong `firmware/platformio.ini` (`-D SENSOR_TYPE_SHT40` hoặc `-D SENSOR_TYPE_SHT30`).
@@ -53,11 +59,13 @@ flowchart LR
     B2["BTN2: Tắt còi"]
     B3["BTN3: Giả lập 9.5°C"]
     ALARM["Relay / Còi báo"]
+    SD["MicroSD"]
 
     MCU <-->|"I2C (SDA, SCL)"| SENSOR
     MCU <-->|"I2C (SDA, SCL)"| RTC
     MCU <-->|"I2C (SDA, SCL)"| OLED
     RTC -->|"SQW 1Hz"| MCU
+    MCU <-->|"SPI (CS, SCK, MISO, MOSI)"| SD
     B1 --> MCU
     B2 --> MCU
     B3 --> MCU
@@ -79,3 +87,11 @@ Cực dương Pin (+) ---- [ Trở R1: 100 kΩ ] ----+---- [ Trở R2: 100 kΩ ]
 ```
 
 Bật cờ `GSP_BATTERY_CONNECTED=1` trong `firmware/platformio.ini` khi kết nối mạch đo pin.
+
+---
+
+## 5. Thẻ MicroSD lưu đệm offline
+
+- Định dạng thẻ **FAT32**, dây nối SPI ngắn hơn 15 cm. Dữ liệu ghi vào file `/gsp_buffer.csv`.
+- Firmware không xóa bản ghi trên thẻ để đối chiếu với CSDL. Khi mất mạng liên tục, chu kỳ 10 giây/bản ghi tạo khoảng 2.6 MB/ngày.
+- Thiếu thẻ hoặc rút thẻ khi đang chạy: firmware thử gắn lại mỗi 15 giây, trong lúc đó giữ tối đa 32 bản ghi trên RAM.

@@ -3,7 +3,9 @@
 #include "app_types.h"
 #include "crypto_signer.h"
 #include "mqtt_service.h"
+#include "offline_buffer.h"
 #include "peripheral_manager.h"
+#include "telemetry_uplink.h"
 #include "wifi_manager.h"
 
 namespace {
@@ -11,6 +13,8 @@ namespace {
 PeripheralManager g_peripherals;
 WifiManager       g_wifi;
 MqttService       g_mqtt;
+OfflineBuffer     g_offlineBuffer;
+TelemetryUplink   g_uplink(g_mqtt, g_offlineBuffer);
 QueueHandle_t     g_telemetryQueue = nullptr;
 uint32_t          g_sequenceNumber = 1000;
 
@@ -60,10 +64,11 @@ void sensingTask(void* pvParameters) {
     }
 }
 
-// Core 1: Non-deterministic network I/O, Web Portal, UDP discovery, and MQTT publishing
+// Core 1: Non-deterministic I/O: Web Portal, UDP discovery, MQTT publishing, MicroSD buffering
 void networkTask(void* pvParameters) {
     Serial.printf("[Core %d] Network task started\n", xPortGetCoreID());
     g_mqtt.begin(DEVICE_ID);
+    g_offlineBuffer.begin();
 
     TelemetryPacket rxPkt;
     uint32_t lastReconnectMs = 0;
@@ -86,17 +91,11 @@ void networkTask(void* pvParameters) {
         const IPAddress activeIp = staConnected ? WiFi.localIP() : WiFi.softAPIP();
         g_peripherals.setNetwork(staConnected, g_mqtt.isConnected(), activeIp.toString().c_str());
 
-        if (xQueueReceive(g_telemetryQueue, &rxPkt, pdMS_TO_TICKS(50)) == pdPASS) {
-            if (g_wifi.canSendData()) {
-                const String targetIp = g_wifi.getTargetIP();
-                if (g_mqtt.ensureConnected(targetIp)) {
-                    if (!g_mqtt.publishTelemetry(rxPkt)) {
-                        g_wifi.invalidateCache();
-                    }
-                } else {
-                    g_wifi.invalidateCache();
-                }
-            }
+        g_offlineBuffer.maintain();
+
+        // Peek first: a packet leaves the queue only after the broker or the card holds it.
+        if (xQueuePeek(g_telemetryQueue, &rxPkt, pdMS_TO_TICKS(50)) == pdPASS && g_uplink.deliver(rxPkt)) {
+            xQueueReceive(g_telemetryQueue, &rxPkt, 0);
         }
 
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -121,7 +120,7 @@ void setup() {
     }
 
     xTaskCreatePinnedToCore(sensingTask, "SenseTask", 8192, nullptr, 2, nullptr, 0);
-    xTaskCreatePinnedToCore(networkTask, "NetTask",   8192, nullptr, 1, nullptr, 1);
+    xTaskCreatePinnedToCore(networkTask, "NetTask",  10240, nullptr, 1, nullptr, 1);
 }
 
 void loop() {
