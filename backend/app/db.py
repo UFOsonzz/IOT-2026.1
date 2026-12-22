@@ -113,7 +113,11 @@ def insert_telemetry(record: dict[str, Any]) -> bool:
 
 
 def insert_alert(alert_record: dict[str, Any]) -> Optional[int]:
-    """Lưu bản ghi cảnh báo khẩn cấp khi thiết bị phát hiện vượt ngưỡng GSP."""
+    """
+    Lưu bản ghi cảnh báo khẩn cấp khi thiết bị phát hiện vượt ngưỡng GSP.
+    MQTT QoS 1 có thể giao lặp một bản tin, nên cảnh báo trùng (device_id, seq_no, ts_rtc) bị bỏ qua.
+    Trả về None nếu trùng lặp hoặc lỗi.
+    """
     ts_utc = _parse_timestamp(alert_record["ts_rtc"])
     sql = """
         INSERT INTO alerts (
@@ -125,7 +129,13 @@ def insert_alert(alert_record: dict[str, Any]) -> Optional[int]:
             hum_pct,
             message,
             ts_rtc
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        )
+        SELECT %(device_id)s, %(seq_no)s, %(alert_code)s, %(severity)s,
+               %(temp_c)s, %(hum_pct)s, %(message)s, %(ts_rtc)s
+        WHERE NOT EXISTS (
+            SELECT 1 FROM alerts
+            WHERE device_id = %(device_id)s AND ts_rtc = %(ts_rtc)s AND seq_no = %(seq_no)s
+        )
         RETURNING alert_id;
     """
     conn = None
@@ -135,16 +145,16 @@ def insert_alert(alert_record: dict[str, Any]) -> Optional[int]:
             with conn.cursor() as cur:
                 cur.execute(
                     sql,
-                    (
-                        str(alert_record["device_id"]),
-                        int(alert_record.get("seq_no", 0)),
-                        int(alert_record.get("alert_code", 1)),
-                        str(alert_record.get("severity", "CRITICAL")),
-                        round(float(alert_record.get("temp_c", 0.0)), 2),
-                        round(float(alert_record.get("hum_pct", 0.0)), 2),
-                        str(alert_record.get("message", "Vi phạm ngưỡng nhiệt độ bảo quản GSP")),
-                        ts_utc,
-                    ),
+                    {
+                        "device_id": str(alert_record["device_id"]),
+                        "seq_no": int(alert_record.get("seq_no", 0)),
+                        "alert_code": int(alert_record.get("alert_code", 1)),
+                        "severity": str(alert_record.get("severity", "CRITICAL")),
+                        "temp_c": round(float(alert_record.get("temp_c", 0.0)), 2),
+                        "hum_pct": round(float(alert_record.get("hum_pct", 0.0)), 2),
+                        "message": str(alert_record.get("message", "Vi phạm ngưỡng nhiệt độ bảo quản GSP")),
+                        "ts_rtc": ts_utc,
+                    },
                 )
                 row = cur.fetchone()
                 return int(row["alert_id"]) if row else None
