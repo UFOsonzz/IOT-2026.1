@@ -22,6 +22,6 @@ struct TelemetryPacket {
     float bat_v;
     uint8_t alert_code;
     char sha256_hash[65];
-    char ecdsa_sig[64];
+    char ecdsa_sig[145]; // DER signature as hex: up to 72 bytes + NUL
     bool is_backfill;
 };

@@ -19,6 +19,15 @@ TelemetryUplink   g_uplink(g_mqtt, g_offlineBuffer);
 QueueHandle_t     g_telemetryQueue = nullptr;
 SequenceStore     g_sequence;
 
+// Only the public half can be printed; it is registered in devices.ecdsa_pub_key.
+bool handleCryptoCommand(const char* command) {
+    if (strcmp(command, "PUBKEY") != 0) return false;
+    char pem[crypto::PUBLIC_KEY_PEM_SIZE];
+    if (crypto::exportPublicKeyPem(pem, sizeof(pem))) Serial.print(pem);
+    else Serial.println(F("[ECDSA ERROR] No device key"));
+    return true;
+}
+
 // Core 0: Deterministic sensing, I2C HMI, local alarm relay, and cryptographic signing
 void sensingTask(void* pvParameters) {
     uint32_t lastSampleMs = 0;
@@ -49,7 +58,9 @@ void sensingTask(void* pvParameters) {
             pkt.bat_v      = roundf(r.battery * 100.0f) / 100.0f;
             pkt.alert_code = r.alert;
 
-            crypto::signTelemetryPacket(pkt);
+            if (!crypto::signTelemetryPacket(pkt)) {
+                Serial.println(F("[Core 0] Signing failed; packet sent as UNSIGNED"));
+            }
 
             if (xQueueSend(g_telemetryQueue, &pkt, 0) != pdPASS) {
                 Serial.println(F("[Core 0] Telemetry queue full; packet dropped"));
@@ -120,6 +131,8 @@ void setup() {
     g_peripherals.begin();
     g_wifi.begin();
     g_sequence.begin();
+    crypto::begin(); // After WiFi: key generation needs the radio-backed hardware RNG.
+    g_peripherals.setCommandHandler(handleCryptoCommand);
 
     g_telemetryQueue = xQueueCreate(TELEMETRY_QUEUE_LEN, sizeof(TelemetryPacket));
     if (!g_telemetryQueue) {
@@ -127,7 +140,7 @@ void setup() {
         for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
     }
 
-    xTaskCreatePinnedToCore(sensingTask, "SenseTask", 8192, nullptr, 2, nullptr, 0);
+    xTaskCreatePinnedToCore(sensingTask, "SenseTask", 12288, nullptr, 2, nullptr, 0);
     xTaskCreatePinnedToCore(networkTask, "NetTask",  10240, nullptr, 1, nullptr, 1);
 }
 

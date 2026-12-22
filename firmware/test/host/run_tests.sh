@@ -26,6 +26,14 @@ run_test test_offline src/offline_buffer.cpp
 run_test test_sequence src/sequence_store.cpp
 run_test test_uplink src/telemetry_uplink.cpp src/offline_buffer.cpp
 
+# Signing is tested against real mbedTLS 3.x (Debian/Ubuntu: libmbedtls-dev, macOS: mbedtls@3).
+if pkg-config --exists 'mbedcrypto >= 3 mbedcrypto < 4' 2>/dev/null; then
+    # shellcheck disable=SC2046
+    run_test test_crypto src/crypto_signer.cpp $(pkg-config --cflags --libs mbedcrypto)
+else
+    echo "SKIP test_crypto (mbedTLS 3.x not found via pkg-config)"
+fi
+
 FAILED=0
 for i in "${!PIDS[@]}"; do
     wait "${PIDS[$i]}" || { FAILED=1; echo "FAIL ${NAMES[$i]}"; }

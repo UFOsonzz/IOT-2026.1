@@ -9,6 +9,9 @@
 // Must be polled exclusively from a single task context (Core 0).
 class PeripheralManager {
 public:
+    // Handles Serial commands owned by other modules; returns false if the command is unknown.
+    using CommandHandler = bool (*)(const char* command);
+
     void begin();
     void update();
     SensorReading reading() const { return latest_; }
@@ -17,6 +20,7 @@ public:
     void setNetwork(bool wifi, bool mqtt, const char* ip);
     void setStorage(bool sdReady, uint32_t pendingBytes);
     void printStatus();
+    void setCommandHandler(CommandHandler handler) { extraCommands_ = handler; }
 
 private:
     void pollButtons();
@@ -30,6 +34,7 @@ private:
     void updateDisplay();
     void evaluateAlarm();
 
+    CommandHandler extraCommands_ = nullptr;
     gsp::DebouncedButton debounce_[3];
     uint32_t irqSeen_[3] = {};
     SensorReading latest_;

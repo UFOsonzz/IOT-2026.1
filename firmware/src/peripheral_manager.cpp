@@ -401,8 +401,8 @@ void PeripheralManager::executeCommand(char* line) {
         if (!digits || *end || epoch < 1704067200UL || epoch > 4102444799UL || !setRtc(epoch)) {
             Serial.println(F("[RTC SET ERROR] Use TIME <UTC epoch 2024..2099>; check 0x68"));
         }
-    } else if (line[0]) {
-        Serial.println(F("[HELP] STATUS | SCAN | TIME <UTC epoch> | WAKE | ACK | TEST"));
+    } else if (line[0] && !(extraCommands_ && extraCommands_(line))) {
+        Serial.println(F("[HELP] STATUS | SCAN | TIME <UTC epoch> | WAKE | ACK | TEST | PUBKEY"));
     }
 }
 
