@@ -24,13 +24,26 @@ struct NetworkSnapshot {
     char ip[16];
 };
 
+struct StorageSnapshot {
+    bool ready;
+    uint32_t pendingBytes;
+};
+
 volatile Edge g_edges[3] = {};
 volatile uint32_t g_sqwCount = 0;
 NetworkSnapshot g_netState = {};
+StorageSnapshot g_storageState = {};
 portMUX_TYPE g_stateMux = portMUX_INITIALIZER_UNLOCKED;
 
 inline void lockState()   { portENTER_CRITICAL(&g_stateMux); }
 inline void unlockState() { portEXIT_CRITICAL(&g_stateMux); }
+
+StorageSnapshot storageSnapshot() {
+    lockState();
+    const StorageSnapshot copy = g_storageState;
+    unlockState();
+    return copy;
+}
 
 void ISR_ATTR rtcInterrupt() {
     portENTER_CRITICAL_ISR(&g_stateMux);
@@ -323,7 +336,14 @@ void PeripheralManager::setNetwork(bool wifi, bool mqtt, const char* ip) {
     unlockState();
 }
 
+void PeripheralManager::setStorage(bool sdReady, uint32_t pendingBytes) {
+    lockState();
+    g_storageState = {sdReady, pendingBytes};
+    unlockState();
+}
+
 void PeripheralManager::printStatus() {
+    const StorageSnapshot storage = storageSnapshot();
     Serial.printf("[STATUS] %s=", SENSOR_NAME); Serial.print(latest_.sensorOk ? F("OK") : F("ERROR"));
     Serial.print(F(" temp=")); Serial.print(latest_.temp, 2);
     Serial.print(F(" hum=")); Serial.print(latest_.hum, 2);
@@ -335,6 +355,8 @@ void PeripheralManager::printStatus() {
     Serial.print(F(" BAT="));
     if (latest_.batteryOk) Serial.print(latest_.battery, 2);
     else Serial.print(F("N/A"));
+    Serial.print(F(" SD=")); Serial.print(storage.ready ? F("OK") : F("MISSING"));
+    Serial.print(F(" unsynced=")); Serial.print(storage.pendingBytes);
     Serial.print(F(" alert=")); Serial.print(latest_.alert);
     Serial.print(F(" muted=")); Serial.print(muted_);
     Serial.print(F(" test=")); Serial.println(test_);
@@ -440,8 +462,9 @@ void PeripheralManager::updateDisplay() {
             oled.setCursor(0, 40);
             oled.print(net.ip);
             oled.setCursor(0, 50);
-            oled.print(F("SQW ticks: "));
-            oled.print(sqwSeen_);
+            const StorageSnapshot storage = storageSnapshot();
+            oled.print(storage.ready ? F("SD: OK  wait ") : F("SD: MISSING "));
+            if (storage.ready) { oled.print(storage.pendingBytes); oled.print(F(" B")); }
         }
 
         oled.setCursor(0, 62);

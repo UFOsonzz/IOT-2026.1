@@ -98,6 +98,12 @@ void networkTask(void* pvParameters) {
             xQueueReceive(g_telemetryQueue, &rxPkt, 0);
         }
 
+        // Live packets always go first; the backlog drains in small batches between them.
+        if (uxQueueMessagesWaiting(g_telemetryQueue) == 0) {
+            g_uplink.syncBacklog(SYNC_BATCH_RECORDS);
+        }
+        g_peripherals.setStorage(g_offlineBuffer.isReady(), g_offlineBuffer.pendingBytes());
+
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 }

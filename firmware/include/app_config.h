@@ -100,3 +100,4 @@ constexpr uint32_t STATUS_LOG_INTERVAL_MS = 10000;
 // MicroSD offline buffer
 constexpr uint32_t SD_SPI_HZ              = 4000000;
 constexpr uint32_t SD_REMOUNT_MS          = 15000;
+constexpr uint8_t  SYNC_BATCH_RECORDS     = 10;   // Nhỏ để bản tin thời gian thực luôn được ưu tiên

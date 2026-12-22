@@ -5,7 +5,9 @@
 
 namespace {
 
-constexpr char JOURNAL_PATH[] = "/gsp_buffer.csv";
+constexpr char JOURNAL_PATH[]    = "/gsp_buffer.csv";
+constexpr char OFFSET_PATH[]     = "/gsp_sync.txt";
+constexpr char OFFSET_TMP_PATH[] = "/gsp_sync.tmp";
 
 bool appendText(const char* path, const char* text, size_t len) {
     File file = SD.open(path, FILE_APPEND);
@@ -35,6 +37,41 @@ bool byteAt(const char* path, uint32_t position, char& out) {
     return value >= 0;
 }
 
+// Accepts only "<digits>\n", so a value truncated by power loss is never trusted.
+bool readOffsetFile(const char* path, uint32_t& offset) {
+    if (!SD.exists(path)) return false;
+    File file = SD.open(path, FILE_READ);
+    if (!file) return false;
+
+    uint64_t value = 0;
+    size_t digits = 0;
+    int c;
+    while ((c = file.read()) >= '0' && c <= '9' && digits < 10) {
+        value = value * 10 + (c - '0');
+        ++digits;
+    }
+    file.close();
+    if (digits == 0 || c != '\n' || value > UINT32_MAX) return false;
+    offset = static_cast<uint32_t>(value);
+    return true;
+}
+
+// Reads one newline-terminated line. Overlong lines are consumed but reported as empty text.
+// Returns the bytes consumed, or 0 when no complete line is available.
+size_t readLine(File& file, char* line, size_t capacity) {
+    size_t consumed = 0, len = 0;
+    int c;
+    while ((c = file.read()) >= 0) {
+        ++consumed;
+        if (c == '\n') {
+            line[len < capacity ? len : 0] = '\0';
+            return consumed;
+        }
+        if (len < capacity) line[len++] = static_cast<char>(c);
+    }
+    return 0;
+}
+
 } // namespace
 
 void OfflineBuffer::begin() {
@@ -52,7 +89,8 @@ bool OfflineBuffer::mount() {
     lastMountMs_ = millis();
     ready_ = SD.begin(PIN_SD_CS, SPI, SD_SPI_HZ) && prepareJournal();
     if (ready_) {
-        Serial.printf("[SD] Ready | journal=%lu bytes\n", static_cast<unsigned long>(size_));
+        Serial.printf("[SD] Ready | journal=%lu bytes, unsynced=%lu bytes\n",
+                      static_cast<unsigned long>(size_), static_cast<unsigned long>(pendingBytes()));
     } else {
         SD.end();
     }
@@ -75,7 +113,29 @@ bool OfflineBuffer::prepareJournal() {
             if (!appendText(JOURNAL_PATH, "\n", 1)) return false;
         }
     }
-    return fileSize(JOURNAL_PATH, size_) && size_ > 0;
+    if (!fileSize(JOURNAL_PATH, size_) || size_ == 0) return false;
+    loadOffset();
+    return true;
+}
+
+// An offset that does not point at the start of a line belongs to another journal: restart
+// from the first record, since the database drops duplicates.
+void OfflineBuffer::loadOffset() {
+    const auto startsLine = [this](uint32_t position) {
+        char previous = '\0';
+        return position > 0 && position <= size_
+            && byteAt(JOURNAL_PATH, position - 1, previous) && previous == '\n';
+    };
+
+    uint32_t start = sizeof(gsp::TELEMETRY_CSV_HEADER); // Header text plus its newline.
+    if (!startsLine(start)) start = 0;
+
+    uint32_t stored = 0;
+    if (readOffsetFile(OFFSET_PATH, stored) || readOffsetFile(OFFSET_TMP_PATH, stored)) {
+        if (startsLine(stored)) start = stored;
+        else Serial.println(F("[SD] Sync offset does not match journal; resending all"));
+    }
+    offset_ = savedOffset_ = peekedEnd_ = start;
 }
 
 void OfflineBuffer::fail(const char* reason) {
@@ -104,5 +164,63 @@ bool OfflineBuffer::append(const TelemetryPacket& pkt) {
         return false;
     }
     size_ = newSize;
+    return true;
+}
+
+OfflineBuffer::ReadResult OfflineBuffer::peek(TelemetryPacket& out) {
+    if (!ready_) return ReadResult::IO_ERROR;
+    if (offset_ >= size_) return ReadResult::EMPTY;
+
+    File file = SD.open(JOURNAL_PATH, FILE_READ);
+    if (!file || !file.seek(offset_)) {
+        fail("Journal read failed");
+        return ReadResult::IO_ERROR;
+    }
+
+    char line[gsp::TELEMETRY_CSV_MAX_LINE];
+    while (offset_ < size_) {
+        const size_t consumed = readLine(file, line, sizeof(line));
+        if (consumed == 0) {
+            file.close();
+            fail("Journal ended unexpectedly");
+            return ReadResult::IO_ERROR;
+        }
+        if (gsp::decodeTelemetryCsv(line, out)) {
+            peekedEnd_ = offset_ + consumed;
+            file.close();
+            return ReadResult::RECORD;
+        }
+        if (strcmp(line, gsp::TELEMETRY_CSV_HEADER) != 0) {
+            Serial.printf("[SD ERROR] Unreadable record skipped at byte %lu\n",
+                          static_cast<unsigned long>(offset_));
+        }
+        offset_ += consumed;
+        peekedEnd_ = offset_;
+    }
+    file.close();
+    return ReadResult::EMPTY;
+}
+
+void OfflineBuffer::commit() {
+    offset_ = peekedEnd_;
+}
+
+// The new value is complete in the temporary file before the old one is removed, so one valid
+// copy exists at every instant.
+bool OfflineBuffer::saveOffset() {
+    if (!ready_) return false;
+    if (offset_ == savedOffset_) return true;
+
+    char text[16];
+    const int len = snprintf(text, sizeof(text), "%lu\n", static_cast<unsigned long>(offset_));
+    if (SD.exists(OFFSET_TMP_PATH)) SD.remove(OFFSET_TMP_PATH);
+    const bool saved = appendText(OFFSET_TMP_PATH, text, len)
+        && (!SD.exists(OFFSET_PATH) || SD.remove(OFFSET_PATH))
+        && SD.rename(OFFSET_TMP_PATH, OFFSET_PATH);
+    if (!saved) {
+        fail("Sync offset write failed");
+        return false;
+    }
+    savedOffset_ = offset_;
     return true;
 }

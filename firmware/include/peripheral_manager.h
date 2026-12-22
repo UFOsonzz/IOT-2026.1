@@ -15,6 +15,7 @@ public:
     bool isRtcHardware() const { return rtcModulePresent_; }
     bool takeSampleRequest();
     void setNetwork(bool wifi, bool mqtt, const char* ip);
+    void setStorage(bool sdReady, uint32_t pendingBytes);
     void printStatus();
 
 private:
