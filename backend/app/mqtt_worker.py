@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 from datetime import datetime, timezone
 from typing import Any
@@ -22,6 +23,19 @@ SUBSCRIBED_TOPICS = [
     ("gsp/v1/+/alert", 1),
     ("gsp/v1/+/status", 1),
 ]
+
+
+# Độ dài cột trong telemetry_logs: cắt bớt để gói tin giả vẫn lưu được làm bằng chứng.
+SHA256_COLUMN_LENGTH = 64
+SIGNATURE_COLUMN_LENGTH = 160
+
+
+def parse_measurement(payload: dict[str, Any], field: str) -> float:
+    """Đọc số đo làm tròn 2 chữ số; từ chối NaN/Infinity vì làm hỏng JSON trả về từ API."""
+    value = float(payload[field])
+    if not math.isfinite(value):
+        raise ValueError(f"{field} không phải số hữu hạn: {value}")
+    return round(value, 2)
 
 
 class GSPMqttWorker:
@@ -121,9 +135,9 @@ class GSPMqttWorker:
         device_id = str(payload.get("device_id", topic_device_id))
         seq_no = int(payload["seq_no"])
         ts_rtc = int(payload["ts_rtc"])
-        temp_c = round(float(payload["temp_c"]), 2)
-        hum_pct = round(float(payload["hum_pct"]), 2)
-        bat_v = round(float(payload["bat_v"]), 2)
+        temp_c = parse_measurement(payload, "temp_c")
+        hum_pct = parse_measurement(payload, "hum_pct")
+        bat_v = parse_measurement(payload, "bat_v")
         alert_code = int(payload.get("alert_code", 0))
         sha256_hash = str(payload.get("sha256_hash", ""))
         ecdsa_sig = str(payload.get("ecdsa_sig", ""))
@@ -158,8 +172,8 @@ class GSPMqttWorker:
             "hum_pct": hum_pct,
             "bat_v": bat_v,
             "alert_code": alert_code,
-            "sha256_hash": sha256_hash,
-            "ecdsa_sig": ecdsa_sig,
+            "sha256_hash": sha256_hash[:SHA256_COLUMN_LENGTH],
+            "ecdsa_sig": ecdsa_sig[:SIGNATURE_COLUMN_LENGTH],
             "sig_verified": sig_verified,
         }
 

@@ -1,7 +1,7 @@
 """Xác thực toàn vẹn bản ghi đo: SHA-256 trên chuỗi chuẩn hóa và chữ ký ECDSA secp256r1."""
 
 import hashlib
-import hmac
+import re
 from enum import Enum
 from functools import lru_cache
 from typing import Optional
@@ -9,6 +9,11 @@ from typing import Optional
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+
+
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+# Chữ ký DER của P-256 dài tối đa 72 byte.
+SIGNATURE_HEX = re.compile(r"(?:[0-9a-f]{2}){1,72}")
 
 
 class SignatureStatus(str, Enum):
@@ -61,17 +66,17 @@ def verify_signature(
     Bản ghi chỉ hợp lệ khi mã băm khớp và chữ ký (DER, mã hóa hex) khớp với public key
     đã đăng ký. Mã băm khớp thôi là chưa đủ: kẻ tấn công có thể tự tính lại SHA-256.
     """
-    computed_hash = compute_sha256_hex(canonical_str)
-    if not hmac.compare_digest(computed_hash.encode(), received_hash.strip().lower().encode()):
+    if not SHA256_HEX.fullmatch(received_hash) or received_hash != compute_sha256_hex(canonical_str):
         return SignatureStatus.HASH_MISMATCH
 
     public_key = load_public_key(public_key_pem) if public_key_pem else None
     if public_key is None:
         return SignatureStatus.KEY_NOT_REGISTERED
 
+    if not SIGNATURE_HEX.fullmatch(signature_hex):
+        return SignatureStatus.SIGNATURE_INVALID
     try:
-        signature = bytes.fromhex(signature_hex.strip())
-        public_key.verify(signature, canonical_str.encode("utf-8"), ec.ECDSA(hashes.SHA256()))
-    except (ValueError, InvalidSignature):
+        public_key.verify(bytes.fromhex(signature_hex), canonical_str.encode("utf-8"), ec.ECDSA(hashes.SHA256()))
+    except InvalidSignature:
         return SignatureStatus.SIGNATURE_INVALID
     return SignatureStatus.VALID

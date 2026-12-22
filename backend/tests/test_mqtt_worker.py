@@ -53,3 +53,17 @@ def test_unregistered_device_is_reported_separately(worker, device_key, monkeypa
     monkeypatch.setattr(mqtt_worker, "get_device_public_key", lambda _: "UNREGISTERED")
     assert receive(worker, signed_payload(device_key))["sig_verified"] is False
     assert "chưa đăng ký public key" in caplog.text and "GIẢ MẠO" not in caplog.text
+
+
+def test_oversized_forged_fields_are_kept_as_evidence(worker, device_key):
+    record = receive(worker, signed_payload(device_key, sha256_hash="a" * 500, ecdsa_sig="b" * 500))
+    assert record["sig_verified"] is False
+    assert len(record["sha256_hash"]) == 64 and len(record["ecdsa_sig"]) == 160
+
+
+@pytest.mark.parametrize("field", ["temp_c", "hum_pct", "bat_v"])
+def test_non_finite_measurements_are_rejected(worker, device_key, field, caplog):
+    topic = "gsp/v1/GSP-TRUCK-01/telemetry"
+    body = json.dumps(signed_payload(device_key, **{field: float("nan")})).encode()
+    worker._on_message(None, None, SimpleNamespace(topic=topic, payload=body))
+    assert worker.saved == [] and "không phải số hữu hạn" in caplog.text

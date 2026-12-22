@@ -664,7 +664,7 @@ class ESP32S3GuiSimulator(ctk.CTk):
         self.seq_no += 1
         ts_rtc = int(datetime.now(timezone.utc).timestamp())
 
-        noisy_temp = round(self.temp_c + random.uniform(-0.02, 0.02), 2)
+        noisy_temp = round(self.temp_c + random.uniform(-0.02, 0.02), 2) + 0.0  # Đổi -0.0 thành 0.0
         noisy_hum = round(self.hum_pct + random.uniform(-0.10, 0.10), 2)
 
         alert_code = 0

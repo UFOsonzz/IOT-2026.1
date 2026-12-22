@@ -63,6 +63,15 @@ def test_rejects_dummy_and_malformed_signatures(device_key, signature):
     assert status is SignatureStatus.SIGNATURE_INVALID
 
 
+def test_only_canonical_hex_encoding_is_accepted(device_key):
+    good_hash, good_sig, pem = compute_sha256_hex(CANONICAL), sign_hex(device_key, CANONICAL), pem_of(device_key)
+    assert verify_signature(CANONICAL, good_hash, good_sig, pem) is SignatureStatus.VALID
+    assert verify_signature(CANONICAL, good_hash.upper(), good_sig, pem) is SignatureStatus.HASH_MISMATCH
+    spaced = " ".join(good_sig[i : i + 2] for i in range(0, len(good_sig), 2))
+    for variant in (spaced, good_sig.upper(), good_sig + "\n"):
+        assert verify_signature(CANONICAL, good_hash, variant, pem) is SignatureStatus.SIGNATURE_INVALID
+
+
 def test_public_key_must_be_registered_p256(device_key):
     p384 = pem_of(ec.generate_private_key(ec.SECP384R1()))
     for pem in (None, "", "UNREGISTERED", "DUMMY_PUBLIC_KEY_SECP256R1", "khóa", p384):
