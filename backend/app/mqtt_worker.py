@@ -1,5 +1,4 @@
 import asyncio
-import hashlib
 import json
 import logging
 import os
@@ -8,7 +7,8 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
-from app.db import insert_alert, insert_telemetry, update_device_status
+from app.db import get_device_public_key, insert_alert, insert_telemetry, update_device_status
+from app.signature import SignatureStatus, build_canonical_string, compute_sha256_hex, verify_signature
 
 logger = logging.getLogger("gsp.mqtt_worker")
 
@@ -22,41 +22,6 @@ SUBSCRIBED_TOPICS = [
     ("gsp/v1/+/alert", 1),
     ("gsp/v1/+/status", 1),
 ]
-
-
-def build_canonical_string(
-    device_id: str,
-    seq_no: int,
-    ts_rtc: int,
-    temp_c: float,
-    hum_pct: float,
-    alert_code: int,
-) -> str:
-    """
-    Tái tạo chuỗi chuẩn hóa (Canonical String) đúng theo Data Contract:
-    "<device_id>|<seq_no>|<ts_rtc>|<temp_2dec>|<hum_2dec>|<alert_code>"
-    Ví dụ: "GSP-TRUCK-01|1042|1761526800|4.25|62.50|0"
-    """
-    return f"{device_id}|{int(seq_no)}|{int(ts_rtc)}|{float(temp_c):.2f}|{float(hum_pct):.2f}|{int(alert_code)}"
-
-
-def compute_sha256_hex(canonical_str: str) -> str:
-    """Tính mã băm SHA-256 (64 ký tự hex chữ thường) của chuỗi chuẩn hóa."""
-    return hashlib.sha256(canonical_str.encode("utf-8")).hexdigest()
-
-
-def verify_dummy_signature(payload: dict[str, Any], computed_sha256: str) -> bool:
-    """
-    Kiểm tra tính toàn vẹn SHA-256 và chữ ký số ECDSA ở bản chạy thông (Walking Skeleton):
-    sig_verified = (computed_sha256 == payload['sha256_hash']) and
-                   (payload['ecdsa_sig'].startswith("DUMMY_SIG_OK") or len(payload['ecdsa_sig']) >= 64)
-    """
-    received_hash = str(payload.get("sha256_hash", "")).strip().lower()
-    received_sig = str(payload.get("ecdsa_sig", "")).strip()
-
-    hash_matches = computed_sha256.lower() == received_hash
-    sig_matches = received_sig.startswith("DUMMY_SIG_OK") or len(received_sig) >= 64
-    return bool(hash_matches and sig_matches)
 
 
 class GSPMqttWorker:
@@ -174,8 +139,14 @@ class GSPMqttWorker:
         )
         computed_sha256 = compute_sha256_hex(canonical_str)
 
-        # 2. Xác thực chữ ký Dummy theo đúng hợp đồng giao tiếp
-        sig_verified = verify_dummy_signature(payload, computed_sha256)
+        # 2. Xác thực chữ ký ECDSA bằng public key đã đăng ký của thiết bị
+        sig_status = verify_signature(
+            canonical_str=canonical_str,
+            received_hash=sha256_hash,
+            signature_hex=ecdsa_sig,
+            public_key_pem=get_device_public_key(device_id),
+        )
+        sig_verified = sig_status is SignatureStatus.VALID
         is_backfill = channel == "sync"
 
         record = {
@@ -195,9 +166,18 @@ class GSPMqttWorker:
         # 3. Lưu vào Hypertable TimescaleDB (chống trùng lặp bằng ON CONFLICT DO NOTHING)
         inserted = insert_telemetry(record)
 
-        if not sig_verified:
+        if sig_status is SignatureStatus.KEY_NOT_REGISTERED:
             logger.warning(
-                "CẢNH BÁO GIẢ MẠO DỮ LIỆU! Thiết bị=%s, seq_no=%d, hash_nhận=%s, hash_tính=%s",
+                "Thiết bị %s chưa đăng ký public key; seq_no=%d bị đánh dấu không hợp lệ. "
+                "Đăng ký bằng: python -m app.register_device_key %s",
+                device_id,
+                seq_no,
+                device_id,
+            )
+        elif not sig_verified:
+            logger.warning(
+                "CẢNH BÁO GIẢ MẠO DỮ LIỆU! Lý do=%s, thiết bị=%s, seq_no=%d, hash_nhận=%s, hash_tính=%s",
+                sig_status.value,
                 device_id,
                 seq_no,
                 sha256_hash,

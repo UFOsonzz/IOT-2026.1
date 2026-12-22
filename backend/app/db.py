@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import psycopg2
-from psycopg2.extras import RealDictCursor
+from psycopg2.extras import Json, RealDictCursor
 
 logger = logging.getLogger("gsp.db")
 
@@ -39,6 +39,53 @@ def _parse_timestamp(ts_val: int | float | str | datetime) -> datetime:
                 dt = dt.replace(tzinfo=timezone.utc)
             return dt.astimezone(timezone.utc)
     raise ValueError(f"Định dạng thời gian không hợp lệ: {ts_val}")
+
+
+def get_device_public_key(device_id: str) -> Optional[str]:
+    """Lấy public key ECDSA của thiết bị; trả về None nếu thiết bị không tồn tại."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute("SELECT ecdsa_pub_key FROM devices WHERE device_id = %s;", (device_id,))
+            row = cur.fetchone()
+            return str(row["ecdsa_pub_key"]) if row else None
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def replace_device_public_key(device_id: str, new_pem: str, expected_pem: str) -> bool:
+    """
+    Đổi public key và ghi vết vào audit_logs trong cùng một transaction.
+    Trả về False nếu khóa hiện tại không còn là expected_pem.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE devices SET ecdsa_pub_key = %s WHERE device_id = %s AND ecdsa_pub_key = %s;",
+                    (new_pem, device_id, expected_pem),
+                )
+                if cur.rowcount != 1:
+                    return False
+                cur.execute(
+                    """
+                    INSERT INTO audit_logs (event_type, actor, device_id, description, metadata)
+                    VALUES ('DEVICE_KEY_REGISTERED', 'REGISTER_KEY_CLI', %s, %s, %s);
+                    """,
+                    (
+                        device_id,
+                        "Dang ky public key ECDSA secp256r1 cho thiet bi",
+                        Json({"old_key": expected_pem, "new_key": new_pem}),
+                    ),
+                )
+                return True
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 def insert_telemetry(record: dict[str, Any]) -> bool:
