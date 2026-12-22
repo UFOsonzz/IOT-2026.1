@@ -2,8 +2,8 @@
 """
 GSP Cold-Chain IoT - Edge Device & Attack Scenario Simulator
 Giả lập thiết bị biên ESP32-S3-WROOM-1-N16R8 phục vụ kiểm thử End-to-End (Walking Skeleton).
-Hỗ trợ đầy đủ 5 kịch bản:
-  1. Telemetry chuẩn GSP (+2.0°C .. +8.0°C) kèm băm SHA-256 thật & chữ ký ECDSA Dummy.
+Hỗ trợ đầy đủ 5 kịch bản (kịch bản 4 có thêm biến thể kẻ tấn công tự tính lại SHA-256):
+  1. Telemetry chuẩn GSP (+2.0°C .. +8.0°C) kèm băm SHA-256 & chữ ký ECDSA secp256r1 thật.
   2. Vi phạm ngưỡng nhiệt độ GSP (> 8.0°C) bắn đồng thời kênh telemetry và alert.
   3. Đẩy bù dữ liệu Offline từ thẻ MicroSD (kênh sync) & kiểm tra chống trùng lặp (Idempotency).
   4. Tấn công sửa đổi gói tin trên đường truyền (Man-in-the-Middle) để test phát hiện TAMPERED.
@@ -11,7 +11,6 @@ Hỗ trợ đầy đủ 5 kịch bản:
 """
 
 import argparse
-import hashlib
 import json
 import os
 import random
@@ -22,29 +21,11 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
+from device_identity import DeviceIdentity, build_canonical_string, compute_sha256_hex
+
 DEFAULT_BROKER_HOST = os.getenv("MQTT_BROKER_HOST", "localhost")
 DEFAULT_BROKER_PORT = int(os.getenv("MQTT_BROKER_PORT", "1883"))
 DEFAULT_DEVICE_ID = os.getenv("DEVICE_ID", "GSP-TRUCK-01")
-
-
-def build_canonical_string(
-    device_id: str,
-    seq_no: int,
-    ts_rtc: int,
-    temp_c: float,
-    hum_pct: float,
-    alert_code: int,
-) -> str:
-    """
-    Ghép chuỗi chuẩn hóa ký số đúng theo Data Contract:
-    "<device_id>|<seq_no>|<ts_rtc>|<temp_2dec>|<hum_2dec>|<alert_code>"
-    """
-    return f"{device_id}|{int(seq_no)}|{int(ts_rtc)}|{float(temp_c):.2f}|{float(hum_pct):.2f}|{int(alert_code)}"
-
-
-def compute_sha256_hex(canonical_str: str) -> str:
-    """Băm SHA-256 chuỗi chuẩn hóa (64 ký tự hex chữ thường)."""
-    return hashlib.sha256(canonical_str.encode("utf-8")).hexdigest()
 
 
 class GSPEdgeSimulator:
@@ -52,6 +33,7 @@ class GSPEdgeSimulator:
         self.host = host
         self.port = port
         self.device_id = device_id
+        self.identity = DeviceIdentity.load_or_create(device_id)
         self.seq_no = int(time.time()) % 10000 + 1000
         self.bat_v = 4.12
 
@@ -128,7 +110,6 @@ class GSPEdgeSimulator:
             hum_pct=hum_rounded,
             alert_code=alert_code,
         )
-        sha256_hex = compute_sha256_hex(canonical)
 
         payload = {
             "device_id": self.device_id,
@@ -138,8 +119,7 @@ class GSPEdgeSimulator:
             "hum_pct": hum_rounded,
             "bat_v": self.bat_v,
             "alert_code": alert_code,
-            "sha256_hash": sha256_hex,
-            "ecdsa_sig": "DUMMY_SIG_OK_ESP32S3_SECP256R1",
+            **self.identity.seal(canonical),
         }
         return payload, canonical
 
@@ -217,11 +197,12 @@ class GSPEdgeSimulator:
             info.wait_for_publish()
             print("  -> [HOÀN TẤT] Backend sẽ tự động bỏ qua bản ghi trùng nhờ ON CONFLICT DO NOTHING!\n")
 
-    def send_tampered_packet(self) -> None:
+    def send_tampered_packet(self, recompute_hash: bool = False) -> None:
         """
         Kịch bản 4: Giả lập tấn công sửa đổi dữ liệu (Tampering).
         Thiết bị đo được 9.80°C (vượt ngưỡng), nhưng kẻ gian sửa JSON thành 4.50°C trên đường truyền
-        mà không thể làm giả chữ ký/mã băm gốc -> Hệ thống sẽ bắt lỗi TAMPERED!
+        mà không thể làm giả chữ ký gốc -> Hệ thống sẽ bắt lỗi TAMPERED!
+        recompute_hash=True: kẻ gian tính lại cả SHA-256 cho khớp, chỉ chữ ký ECDSA mới phát hiện được.
         """
         real_temp = 9.80
         hum_pct = 64.00
@@ -230,12 +211,19 @@ class GSPEdgeSimulator:
         # Kẻ tấn công sửa nhiệt độ trong gói JSON xuống 4.50°C và xóa alert_code về 0
         payload["temp_c"] = 4.50
         payload["alert_code"] = 0
+        if recompute_hash:
+            payload["sha256_hash"] = compute_sha256_hex(
+                build_canonical_string(
+                    self.device_id, payload["seq_no"], payload["ts_rtc"], payload["temp_c"], hum_pct, 0
+                )
+            )
 
         info = self.client.publish(self.topic_telemetry, json.dumps(payload), qos=1, retain=False)
         info.wait_for_publish()
         print(
             f"[ATTACK SIMULATED] Seq=#{payload['seq_no']} | Nhiệt độ thực ký số={real_temp:.2f}°C "
-            f"nhưng bị sửa lậu thành {payload['temp_c']:.2f}°C -> Backend sẽ đánh dấu TAMPERED!"
+            f"nhưng bị sửa lậu thành {payload['temp_c']:.2f}°C"
+            f"{' kèm SHA-256 tính lại' if recompute_hash else ''} -> Backend sẽ đánh dấu TAMPERED!"
         )
 
     def toggle_status(self, state: str) -> None:
@@ -260,7 +248,7 @@ def run_auto_demo(sim: GSPEdgeSimulator, interval: float) -> None:
             elif step % 11 == 0:
                 sim.send_sd_backfill_sync()
             elif step % 15 == 0:
-                sim.send_tampered_packet()
+                sim.send_tampered_packet(recompute_hash=step % 2 == 0)
             else:
                 sim.send_normal_telemetry()
             time.sleep(interval)
@@ -280,12 +268,13 @@ def run_interactive_menu(sim: GSPEdgeSimulator, interval: float) -> None:
   [5] Giả lập Mất kết nối đột ngột (Bắn bản tin LWT OFFLINE)
   [6] Khôi phục trạng thái thiết bị ONLINE
   [7] Chạy tự động liên hoàn tất cả kịch bản (Auto Demo Loop)
+  [8] Tấn công sửa nhiệt độ VÀ tính lại SHA-256 -> Chỉ chữ ký ECDSA phát hiện được
   [0] Thoát chương trình
 ====================================================================="""
     try:
         while True:
             print(menu_text)
-            choice = input("Nhập lựa chọn của bạn [0-7]: ").strip()
+            choice = input("Nhập lựa chọn của bạn [0-8]: ").strip()
             if choice == "1":
                 sim.send_normal_telemetry()
             elif choice == "2":
@@ -300,10 +289,12 @@ def run_interactive_menu(sim: GSPEdgeSimulator, interval: float) -> None:
                 sim.toggle_status("ONLINE")
             elif choice == "7":
                 run_auto_demo(sim, interval)
+            elif choice == "8":
+                sim.send_tampered_packet(recompute_hash=True)
             elif choice == "0":
                 break
             else:
-                print("Lựa chọn không hợp lệ, vui lòng nhập từ 0 đến 7.")
+                print("Lựa chọn không hợp lệ, vui lòng nhập từ 0 đến 8.")
     except KeyboardInterrupt:
         print("\nĐã nhận lệnh ngắt từ bàn phím.")
 

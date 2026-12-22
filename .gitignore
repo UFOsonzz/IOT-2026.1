@@ -49,6 +49,7 @@ pgdata/
 # Thư mục thử nghiệm cá nhân, scratchpad & scripts phụ trợ
 playground/
 tools/*.csv
+tools/keys/
 
 # Hệ điều hành & IDE
 .DS_Store

@@ -4,7 +4,6 @@ GSP Cold-Chain IoT - ESP32-S3 Hardware-in-the-Loop (HIL) Desktop GUI Simulator
 """
 
 import csv
-import hashlib
 import json
 import os
 import random
@@ -16,6 +15,8 @@ from typing import Any
 
 import customtkinter as ctk
 import paho.mqtt.client as mqtt
+
+from device_identity import DeviceIdentity, build_canonical_string
 
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
@@ -39,21 +40,6 @@ SD_CSV_HEADERS = [
 ]
 
 
-def build_canonical_string(
-    device_id: str,
-    seq_no: int,
-    ts_rtc: int,
-    temp_c: float,
-    hum_pct: float,
-    alert_code: int,
-) -> str:
-    return f"{device_id}|{int(seq_no)}|{int(ts_rtc)}|{float(temp_c):.2f}|{float(hum_pct):.2f}|{int(alert_code)}"
-
-
-def compute_sha256_hex(canonical_str: str) -> str:
-    return hashlib.sha256(canonical_str.encode("utf-8")).hexdigest()
-
-
 class ESP32S3GuiSimulator(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
@@ -64,6 +50,7 @@ class ESP32S3GuiSimulator(ctk.CTk):
 
         # Trạng thái phần cứng ESP32-S3
         self.device_id = DEFAULT_DEVICE_ID
+        self.identity = DeviceIdentity.load_or_create(self.device_id)
         self.broker_host = DEFAULT_BROKER_HOST
         self.broker_port = DEFAULT_BROKER_PORT
         self.seq_no = int(time.time()) % 10000 + 1000
@@ -701,7 +688,6 @@ class ESP32S3GuiSimulator(ctk.CTk):
             hum_pct=noisy_hum,
             alert_code=alert_code,
         )
-        sha256_hex = compute_sha256_hex(canonical)
 
         packet = {
             "device_id": self.device_id,
@@ -711,8 +697,7 @@ class ESP32S3GuiSimulator(ctk.CTk):
             "hum_pct": noisy_hum,
             "bat_v": self.bat_v,
             "alert_code": alert_code,
-            "sha256_hash": sha256_hex,
-            "ecdsa_sig": "DUMMY_SIG_OK_ESP32S3_SECP256R1",
+            **self.identity.seal(canonical),
         }
 
         if self.mitm_attack_next:
@@ -721,11 +706,11 @@ class ESP32S3GuiSimulator(ctk.CTk):
             canonical_attack = build_canonical_string(
                 self.device_id, self.seq_no, ts_rtc, real_signed_temp, noisy_hum, 1
             )
-            packet["sha256_hash"] = compute_sha256_hex(canonical_attack)
+            packet.update(self.identity.seal(canonical_attack))
             packet["temp_c"] = 4.50
             packet["alert_code"] = 0
             self._log_serial(
-                f"[MITM ATTACK] Seq=#{self.seq_no}: Đã ký SHA-256 ở 9.80°C nhưng sửa JSON thành 4.50°C!"
+                f"[MITM ATTACK] Seq=#{self.seq_no}: Đã ký ECDSA ở 9.80°C nhưng sửa JSON thành 4.50°C!"
             )
 
         self.after(0, self._update_oled_display)
@@ -863,7 +848,7 @@ class ESP32S3GuiSimulator(ctk.CTk):
                 modified = True
                 self._log_serial(
                     f"[HACK SD CARD] Đã sửa lậu bản ghi Seq=#{row['seq_no']} trên thẻ SD: "
-                    f"Nhiệt độ {old_temp}°C -> {fake_temp:.2f}°C (Giữ nguyên SHA-256 gốc)!"
+                    f"Nhiệt độ {old_temp}°C -> {fake_temp:.2f}°C (Giữ nguyên SHA-256 và chữ ký gốc)!"
                 )
                 break
 
