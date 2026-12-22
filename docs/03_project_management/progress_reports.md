@@ -61,3 +61,34 @@ Cập nhật kết quả thực tế, sự cố kỹ thuật và kế hoạch th
 
 - **Tiến độ:** ✅ Hoàn thành 100% mục tiêu Sprint 1, nghiệm thu đạt yêu cầu trên phần cứng thật.
 - **Kế hoạch Sprint 2:** Triển khai lưu trữ đệm ra thẻ MicroSD khi mất mạng và chữ ký số ECDSA thật.
+
+---
+
+## Sprint 2: Lưu đệm offline và bảo mật
+
+**Cập nhật:** 2026-12-22  
+**Mục tiêu:** Không mất dữ liệu khi mất mạng hoặc mất điện; chứng minh nguồn gốc từng bản ghi bằng chữ ký ECDSA thật.
+
+### Kết quả đạt được
+
+| PBI | Hạng mục | Trạng thái | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| PBI-05 | Đọc ghi thẻ MicroSD | 🔄 Chờ nghiệm thu mạch thật | File CSV chỉ ghi thêm, tự sửa dòng ghi dở do mất điện, tự gắn lại thẻ |
+| PBI-06 | Auto-Sync khi có mạng lại | 🔄 Chờ nghiệm thu mạch thật | QoS 1 thật, offset chỉ tăng sau PUBACK, gói thời gian thực được ưu tiên |
+| PBI-07 | Lưu `seq_no` vào bộ nhớ | 🔄 Chờ nghiệm thu mạch thật | Ghi NVS trước khi dùng để không dùng lại số cũ sau khi mất điện |
+| PBI-08 | Ký số ECDSA secp256r1 thật | 🔄 Chờ nghiệm thu mạch thật | Khóa sinh trên chip, lệnh Serial `PUBKEY` chỉ in public key |
+| PBI-09 | Backend xác thực ECDSA thật | 🔄 Chờ duyệt PR | Xác thực bằng public key trong CSDL, có lệnh đăng ký khóa |
+
+### Giới hạn đã biết
+
+- Bản ghi đang chờ PUBACK chỉ nằm trên RAM. Mất điện đúng lúc đó làm mất tối đa các bản ghi trong hàng đợi (thường là 1); khoảng trống `seq_no` cho biết số bản ghi bị mất.
+- Mất mạng đồng thời không có thẻ nhớ: giữ được 32 bản ghi, sau đó bỏ bản ghi mới.
+- Private key trong NVS chưa được mã hóa (RR-06). Bản tin giả có thể chiếm chỗ bản ghi thật khi Broker còn cho kết nối ẩn danh (RR-08).
+- Số dòng CSV có thể nhiều hơn số bản ghi `is_backfill = true` vài dòng: Broker đã nhận bản tin nhưng PUBACK bị mất, nên bản đẩy bù bị khử trùng lặp.
+
+### Việc còn lại trước khi đóng Sprint
+
+1. Nối module MicroSD theo `04_hardware_wiring.md`, chạy kịch bản ADV-01 trên cả ESP32 Classic và ESP32-S3.
+2. Rút nguồn khi đang ghi và khi đang đồng bộ, kiểm tra `seq_no` liên tục trong CSDL.
+3. Đăng ký public key của từng mạch thật.
+4. Review và merge PR.

@@ -1,6 +1,6 @@
 # Product Backlog
 
-> **Cập nhật lần cuối:** 2026-11-15  
+> **Cập nhật lần cuối:** 2026-12-22  
 > **Trạng thái:** ✅ Done | 🔄 In Progress | 📋 Planned | ❌ Blocked  
 > **Ưu tiên (MoSCoW):** **Must** | **Should** | **Could** | **Won't**
 
@@ -39,11 +39,13 @@
 
 | ID | Hạng mục | Mô tả | Ưu tiên | Owner | Nhánh | Trạng thái |
 |:---|:---------|:------|:--------|:------|:------|:-----------|
-| PBI-05 | Đọc ghi thẻ MicroSD | Ghi đệm offline ra file CSV trên thẻ MicroSD qua giao tiếp SPI | **Must** | TV1 | `feat/fw-sdcard-sync` | 📋 Planned |
-| PBI-06 | Auto-Sync khi có mạng lại | Đọc file CSV và đẩy bù qua topic `gsp/v1/+/sync`, cập nhật offset đồng bộ | **Must** | TV1 | `feat/fw-sdcard-sync` | 📋 Planned |
-| PBI-07 | Lưu seq_no vào bộ nhớ | Lưu `seq_no` vào NVS Flash hoặc thẻ nhớ để tránh reset khi mất điện | **Must** | TV1 + TV4 | `feat/fw-sdcard-sync` | 📋 Planned |
-| PBI-08 | Ký số ECDSA secp256r1 thật | Thay thế chữ ký dummy bằng mbedTLS ECDSA, tạo keypair và bảo vệ private key | **Must** | TV4 | `feat/sec-ecdsa-real` | 📋 Planned |
-| PBI-09 | Backend xác thực ECDSA thật | Cập nhật `mqtt_worker.py` xác minh chữ ký ECDSA thật qua public key trong CSDL | **Must** | TV4 | `feat/sec-ecdsa-real` | 📋 Planned |
+| PBI-05 | Đọc ghi thẻ MicroSD | Ghi đệm offline ra file CSV trên thẻ MicroSD qua giao tiếp SPI | **Must** | TV1 | `feat/sprint2-offline-ecdsa` | 🔄 In Progress |
+| PBI-06 | Auto-Sync khi có mạng lại | Đọc file CSV và đẩy bù qua topic `gsp/v1/+/sync`, cập nhật offset đồng bộ | **Must** | TV1 | `feat/sprint2-offline-ecdsa` | 🔄 In Progress |
+| PBI-07 | Lưu seq_no vào bộ nhớ | Lưu `seq_no` vào NVS Flash hoặc thẻ nhớ để tránh reset khi mất điện | **Must** | TV1 + TV4 | `feat/sprint2-offline-ecdsa` | 🔄 In Progress |
+| PBI-08 | Ký số ECDSA secp256r1 thật | Thay thế chữ ký dummy bằng mbedTLS ECDSA, tạo keypair và bảo vệ private key | **Must** | TV4 | `feat/sprint2-offline-ecdsa` | 🔄 In Progress |
+| PBI-09 | Backend xác thực ECDSA thật | Cập nhật `mqtt_worker.py` xác minh chữ ký ECDSA thật qua public key trong CSDL | **Must** | TV4 | `feat/sprint2-offline-ecdsa` | 🔄 In Progress |
+
+> **Ghi chú (2026-12-22):** PBI-05 đến PBI-09 đã lập trình và kiểm thử xong trên máy tính. Chuyển sang ✅ Done sau khi nghiệm thu trên mạch thật và PR được duyệt (DoD mục 5).
 
 ### Sprint 3: Cảnh báo Telegram và báo cáo
 
