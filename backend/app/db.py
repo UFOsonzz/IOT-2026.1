@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import psycopg2
-from psycopg2.extras import RealDictCursor
+from psycopg2.extras import Json, RealDictCursor
 
 logger = logging.getLogger("gsp.db")
 
@@ -39,6 +39,53 @@ def _parse_timestamp(ts_val: int | float | str | datetime) -> datetime:
                 dt = dt.replace(tzinfo=timezone.utc)
             return dt.astimezone(timezone.utc)
     raise ValueError(f"Định dạng thời gian không hợp lệ: {ts_val}")
+
+
+def get_device_public_key(device_id: str) -> Optional[str]:
+    """Lấy public key ECDSA của thiết bị; trả về None nếu thiết bị không tồn tại."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute("SELECT ecdsa_pub_key FROM devices WHERE device_id = %s;", (device_id,))
+            row = cur.fetchone()
+            return str(row["ecdsa_pub_key"]) if row else None
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def replace_device_public_key(device_id: str, new_pem: str, expected_pem: str) -> bool:
+    """
+    Đổi public key và ghi vết vào audit_logs trong cùng một transaction.
+    Trả về False nếu khóa hiện tại không còn là expected_pem.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE devices SET ecdsa_pub_key = %s WHERE device_id = %s AND ecdsa_pub_key = %s;",
+                    (new_pem, device_id, expected_pem),
+                )
+                if cur.rowcount != 1:
+                    return False
+                cur.execute(
+                    """
+                    INSERT INTO audit_logs (event_type, actor, device_id, description, metadata)
+                    VALUES ('DEVICE_KEY_REGISTERED', 'REGISTER_KEY_CLI', %s, %s, %s);
+                    """,
+                    (
+                        device_id,
+                        "Dang ky public key ECDSA secp256r1 cho thiet bi",
+                        Json({"old_key": expected_pem, "new_key": new_pem}),
+                    ),
+                )
+                return True
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 def insert_telemetry(record: dict[str, Any]) -> bool:
@@ -113,7 +160,11 @@ def insert_telemetry(record: dict[str, Any]) -> bool:
 
 
 def insert_alert(alert_record: dict[str, Any]) -> Optional[int]:
-    """Lưu bản ghi cảnh báo khẩn cấp khi thiết bị phát hiện vượt ngưỡng GSP."""
+    """
+    Lưu bản ghi cảnh báo khẩn cấp khi thiết bị phát hiện vượt ngưỡng GSP.
+    MQTT QoS 1 có thể giao lặp một bản tin, nên cảnh báo trùng (device_id, seq_no, ts_rtc) bị bỏ qua.
+    Trả về None nếu trùng lặp hoặc lỗi.
+    """
     ts_utc = _parse_timestamp(alert_record["ts_rtc"])
     sql = """
         INSERT INTO alerts (
@@ -125,7 +176,13 @@ def insert_alert(alert_record: dict[str, Any]) -> Optional[int]:
             hum_pct,
             message,
             ts_rtc
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        )
+        SELECT %(device_id)s, %(seq_no)s, %(alert_code)s, %(severity)s,
+               %(temp_c)s, %(hum_pct)s, %(message)s, %(ts_rtc)s
+        WHERE NOT EXISTS (
+            SELECT 1 FROM alerts
+            WHERE device_id = %(device_id)s AND ts_rtc = %(ts_rtc)s AND seq_no = %(seq_no)s
+        )
         RETURNING alert_id;
     """
     conn = None
@@ -135,16 +192,16 @@ def insert_alert(alert_record: dict[str, Any]) -> Optional[int]:
             with conn.cursor() as cur:
                 cur.execute(
                     sql,
-                    (
-                        str(alert_record["device_id"]),
-                        int(alert_record.get("seq_no", 0)),
-                        int(alert_record.get("alert_code", 1)),
-                        str(alert_record.get("severity", "CRITICAL")),
-                        round(float(alert_record.get("temp_c", 0.0)), 2),
-                        round(float(alert_record.get("hum_pct", 0.0)), 2),
-                        str(alert_record.get("message", "Vi phạm ngưỡng nhiệt độ bảo quản GSP")),
-                        ts_utc,
-                    ),
+                    {
+                        "device_id": str(alert_record["device_id"]),
+                        "seq_no": int(alert_record.get("seq_no", 0)),
+                        "alert_code": int(alert_record.get("alert_code", 1)),
+                        "severity": str(alert_record.get("severity", "CRITICAL")),
+                        "temp_c": round(float(alert_record.get("temp_c", 0.0)), 2),
+                        "hum_pct": round(float(alert_record.get("hum_pct", 0.0)), 2),
+                        "message": str(alert_record.get("message", "Vi phạm ngưỡng nhiệt độ bảo quản GSP")),
+                        "ts_rtc": ts_utc,
+                    },
                 )
                 row = cur.fetchone()
                 return int(row["alert_id"]) if row else None

@@ -18,12 +18,12 @@ Hệ thống giám sát chuỗi cung ứng lạnh tuân thủ chuẩn GSP cho Va
 
 ## 1. Tổng quan kiến trúc
 
-1. **Kiến trúc Một chiều (Unidirectional):** Thiết bị biên ESP32 chỉ đọc cảm biến, băm SHA-256, đính kèm chữ ký dummy (ECDSA thật thuộc Sprint 2) và đẩy dữ liệu lên Broker; **KHÔNG** mở kênh nhận lệnh điều khiển từ xa nhằm đảm bảo tính chống chối bỏ.
+1. **Kiến trúc Một chiều (Unidirectional):** Thiết bị biên ESP32 chỉ đọc cảm biến, băm SHA-256, ký ECDSA secp256r1 bằng private key sinh trên chip và đẩy dữ liệu lên Broker; **KHÔNG** mở kênh nhận lệnh điều khiển từ xa nhằm đảm bảo tính chống chối bỏ.
 2. **Dữ liệu Chuỗi thời gian Bất biến (Append-Only & Immutable):** Bảng `telemetry_logs` trên TimescaleDB được khóa cứng thao tác `UPDATE` và `DELETE` ở tầng Engine của cơ sở dữ liệu bằng Trigger `trg_immutable_telemetry` (mã lỗi SQLSTATE `42501`).
-3. **Đồng bộ bù Không trùng lặp (Idempotent Auto-Sync):** Kết hợp lưu đệm Offline tại biên và ràng buộc khóa chính kép `ON CONFLICT (device_id, ts_rtc) DO NOTHING` tại CSDL.
+3. **Đồng bộ bù Không trùng lặp (Idempotent Auto-Sync):** Khi mất mạng, bản ghi được lưu ra thẻ MicroSD và tự đẩy bù khi có mạng lại (MQTT QoS 1). CSDL chống trùng lặp bằng khóa chính kép `ON CONFLICT (device_id, ts_rtc) DO NOTHING`.
 4. **Đa nhiệm 2 Lõi trên ESP32:**
    - **Core 0:** Đọc cảm biến, kiểm tra ngưỡng GSP, kích hoạt Relay bật còi/đèn tại chỗ tức thời, xử lý nút nhấn HMI, băm SHA-256 và tính toán ECDSA.
-   - **Core 1:** Quản lý kết nối Wi-Fi (3 chế độ + Captive Portal + UDP Auto-Discovery), duy trì MQTT Keep-Alive + Di chúc LWT và đẩy dữ liệu qua Queue.
+   - **Core 1:** Quản lý kết nối Wi-Fi (3 chế độ + Captive Portal + UDP Auto-Discovery), duy trì MQTT Keep-Alive + Di chúc LWT gửi dữ liệu từ Queue, ghi đệm MicroSD và Auto-Sync.
 
 ---
 
@@ -40,10 +40,14 @@ IOT-2026.1/
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt
+│   ├── requirements-dev.txt                   # Thư viện kiểm thử (pytest)
+│   ├── tests/                                 # Kiểm thử chữ ký, MQTT worker, đăng ký khóa và SQL
 │   └── app/
 │       ├── db.py                              # Kết nối TimescaleDB, LATERAL JOIN, Cursor Pagination, Verify Chain
 │       ├── main.py                            # FastAPI REST API (chỉ đọc), WebSocket & UDP Discovery (8888/udp)
-│       └── mqtt_worker.py                     # MQTT Subscriber (QoS 1) và đối soát chuỗi chuẩn hóa SHA-256/ECDSA
+│       ├── mqtt_worker.py                     # MQTT Subscriber (QoS 1)
+│       ├── register_device_key.py             # Lệnh đăng ký public key của thiết bị
+│       └── signature.py                       # Chuỗi chuẩn hóa, SHA-256 và xác thực ECDSA secp256r1
 ├── docs/
 │   ├── 01_technical_dossier/                  # Hồ sơ kỹ thuật (8 hạng mục cốt lõi)
 │   │   ├── 01_requirements_and_econ.md        # Đặc tả yêu cầu FR/NFR & Phân tích kinh tế TCO/ROI
@@ -72,17 +76,23 @@ IOT-2026.1/
 │   ├── include/                               # Module cấu hình, ngoại vi và codec
 │   │   ├── app_config.h                       # Cấu hình Pinout theo chip và loại cảm biến
 │   │   ├── app_types.h                        # Định nghĩa kiểu dữ liệu gói tin
-│   │   ├── crypto_signer.h                    # Tính toán mã băm SHA-256
+│   │   ├── crypto_signer.h                    # Băm SHA-256, ký ECDSA và quản lý khóa trong NVS
 │   │   ├── gsp_codec.h                        # Giải mã SHT30/SHT40, DS3231 và Debounce
-│   │   ├── mqtt_service.h                     # Dịch vụ kết nối MQTT và LWT
+│   │   ├── mqtt_service.h                     # Dịch vụ kết nối MQTT QoS 1 và LWT
+│   │   ├── offline_buffer.h                   # Nhật ký CSV trên thẻ MicroSD và offset đồng bộ
 │   │   ├── peripheral_manager.h               # Quản lý cảm biến, RTC, OLED, ngắt nút bấm
 │   │   ├── portal_page.h                      # Giao diện Web Captive Portal
+│   │   ├── sequence_store.h                   # Lưu seq_no trong NVS
+│   │   ├── telemetry_csv.h                    # Mã hóa và giải mã bản ghi CSV
+│   │   ├── telemetry_uplink.h                 # Chọn gửi trực tiếp hay ghi đệm, đẩy bù dữ liệu
 │   │   └── wifi_manager.h                     # Quản lý kết nối WiFi 3 chế độ
-│   └── src/                                   # Triển khai mã nguồn firmware
+│   ├── src/                                   # Triển khai mã nguồn firmware
+│   └── test/host/                             # Unit test chạy trên máy tính (run_tests.sh)
 ├── infra/
 │   ├── db/init.sql                            # Khởi tạo Hypertable TimescaleDB, Trigger bất biến & dữ liệu mẫu
 │   └── mosquitto/mosquitto.conf               # Cấu hình Eclipse Mosquitto 2.x (Persistence & Queue)
 ├── tools/
+│   ├── device_identity.py                     # Khóa và chữ ký ECDSA của thiết bị giả lập
 │   ├── gui_simulator.py                       # Ứng dụng Desktop GUI mô phỏng phần cứng ESP32 & tấn công (HIL)
 │   └── dummy_simulator.py                     # Công cụ CLI giả lập nhanh 5 kịch bản qua dòng lệnh
 └── web/
@@ -254,7 +264,7 @@ Dự án cung cấp **2 công cụ giả lập** trong thư mục `tools/` để
     ```
     
 
-_(Script sẽ tự động tạo môi trường ảo `.venv`, cài đặt `paho-mqtt`, `customtkinter` và mở cửa sổ GUI)._
+_(Script sẽ tự động tạo môi trường ảo `.venv`, cài đặt thư viện, đăng ký public key của Simulator với Backend và mở cửa sổ GUI. Cần chạy `docker compose up` trước.)_
 
 ### 4.2. Chạy công cụ CLI Simulator trên dòng lệnh (`tools/dummy_simulator.py`)
 
@@ -264,10 +274,17 @@ Bash
 
 ```
 source .venv/bin/activate  # Trên Windows: .venv\Scripts\activate
+pip install paho-mqtt cryptography
+
+# Làm một lần: đăng ký public key của Simulator
+python tools/device_identity.py GSP-TRUCK-01 | docker compose exec -T backend python -m app.register_device_key GSP-TRUCK-01
+
 python tools/dummy_simulator.py --mode interactive
 # Hoặc chạy tự động xoay vòng kịch bản mỗi 3 giây:
 python tools/dummy_simulator.py --mode auto --interval 3.0
 ```
+
+> **Mỗi `device_id` chỉ có một public key.** Nếu đã đăng ký khóa của mạch thật cho `GSP-TRUCK-01`, lệnh trên sẽ từ chối ghi đè. Thêm `--replace` khi muốn chuyển sang Simulator, và đăng ký lại khóa của mạch khi chuyển về. Bản ghi gửi trước khi đăng ký khóa bị đánh dấu `TAMPERED` và không sửa lại được.
 
 ### 4.3. Quan sát kết quả trên Web Dashboard (`http://localhost:5173`)
 
@@ -309,7 +326,23 @@ pio run -e esp32dev --target upload --target monitor
 pio run -e esp32s3 --target upload --target monitor
 ```
 
-### Bước 2: Chọn kịch bản kết nối mạng WiFi và MQTT Broker
+### Bước 2: Đăng ký public key của mạch
+
+Lần khởi động đầu tiên, mạch tự sinh cặp khóa ECDSA và lưu vào NVS. Đăng ký khóa **trước khi cấu hình WiFi**:
+
+1. Gõ `PUBKEY` trong Serial Monitor.
+2. Lưu phần từ `-----BEGIN PUBLIC KEY-----` đến `-----END PUBLIC KEY-----` vào file `device_public.pem`.
+3. Chạy tại thư mục gốc của dự án:
+
+```bash
+docker compose exec -T backend python -m app.register_device_key GSP-TRUCK-01 < device_public.pem
+```
+
+Trên PowerShell, dùng `Get-Content device_public.pem | docker compose exec -T backend python -m app.register_device_key GSP-TRUCK-01`.
+
+Khóa và `seq_no` được giữ nguyên khi nạp lại firmware hoặc reset WiFi. Lệnh `pio run -t erase` xóa cả hai.
+
+### Bước 3: Chọn kịch bản kết nối mạng WiFi và MQTT Broker
 
 Khi nạp code lần đầu hoặc nhấn giữ nút **`BOOT (GPIO0)` trong 5 giây**, mạch phát Access Point **`GSP-ESP32-XXXX`**:
 

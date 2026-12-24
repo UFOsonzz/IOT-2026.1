@@ -109,7 +109,7 @@ INSERT INTO devices (
     'MEDICAL_2_8C',
     2.00,
     8.00,
-    'DUMMY_PUBLIC_KEY_SECP256R1',
+    'UNREGISTERED',
     'dummy_token_hash',
     '1.0.0',
     FALSE

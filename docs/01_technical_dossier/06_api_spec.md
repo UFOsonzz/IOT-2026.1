@@ -22,6 +22,32 @@ Dùng để tính mã băm SHA-256 và chữ ký ECDSA:
 Ví dụ: GSP-TRUCK-01|1042|1761526800|4.25|62.50|0
 ```
 
+### Mã băm và chữ ký số
+
+| Trường | Định dạng | Cách tính |
+| :--- | :--- | :--- |
+| `sha256_hash` | 64 ký tự hex chữ thường | SHA-256 của Canonical String (UTF-8). |
+| `ecdsa_sig` | Hex chữ thường, tối đa 144 ký tự | Chữ ký ECDSA `secp256r1` trên mã băm SHA-256 của Canonical String, cấu trúc DER. Bằng `UNSIGNED` nếu thiết bị không ký được. |
+
+Backend chỉ đặt `sig_verified = true` khi **cả hai** điều kiện đúng:
+
+1. SHA-256 tính lại từ dữ liệu nhận được trùng `sha256_hash`.
+2. Chữ ký hợp lệ với public key trong `devices.ecdsa_pub_key` của `device_id` ghi trong gói tin.
+
+Các trường hợp còn lại vẫn được lưu với `sig_verified = false`. Log Backend ghi lý do: `HASH_MISMATCH`, `SIGNATURE_INVALID` hoặc thiết bị chưa đăng ký public key.
+
+> `bat_v` không nằm trong Canonical String nên không được chữ ký bảo vệ.
+
+### Đăng ký public key của thiết bị
+
+REST API chỉ đọc, nên quản trị viên đăng ký khóa bằng dòng lệnh trên máy chủ:
+
+```bash
+docker compose exec -T backend python -m app.register_device_key GSP-TRUCK-01 < device_public.pem
+```
+
+Lệnh từ chối ghi đè khóa đang dùng nếu thiếu `--replace`. Mỗi lần đăng ký được ghi vào `audit_logs` (`DEVICE_KEY_REGISTERED`).
+
 ---
 
 ## 2. REST API và WebSocket

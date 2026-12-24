@@ -455,7 +455,7 @@ export default function App() {
           <div className="rounded-xl p-5 bg-slate-900/90 border border-slate-800">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Toàn vẹn SHA-256
+                SHA-256 + Chữ ký ECDSA
               </span>
               {latestRow?.sig_verified === false ? (
                 <ShieldAlert className="w-5 h-5 text-rose-400" />
@@ -468,7 +468,7 @@ export default function App() {
                 latestRow.sig_verified ? (
                   <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-300 bg-emerald-950 border border-emerald-600 px-3 py-1 rounded-lg">
                     <CheckCircle2 className="w-4 h-4" />
-                    HASH VERIFIED
+                    SIGNATURE VERIFIED
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-sm font-bold text-rose-200 bg-rose-950 border border-rose-500 px-3 py-1 rounded-lg animate-bounce">
@@ -481,7 +481,7 @@ export default function App() {
               )}
             </div>
             <p className="text-xs text-slate-400 mt-2 font-mono truncate">
-              Seq #{latestRow?.seq_no ?? "—"} • Chữ ký dummy; ECDSA thật ở Sprint 2
+              Seq #{latestRow?.seq_no ?? "—"} • ECDSA secp256r1 (P-256)
             </p>
           </div>
         </section>
@@ -663,7 +663,7 @@ export default function App() {
                           {row.sig_verified ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              Hash Verified
+                              Verified
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-600/30 text-rose-200 border border-rose-500 animate-pulse">

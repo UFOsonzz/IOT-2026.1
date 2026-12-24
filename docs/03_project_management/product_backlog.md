@@ -1,6 +1,6 @@
 # Product Backlog
 
-> **Cập nhật lần cuối:** 2026-11-15  
+> **Cập nhật lần cuối:** 2026-12-24  
 > **Trạng thái:** ✅ Done | 🔄 In Progress | 📋 Planned | ❌ Blocked  
 > **Ưu tiên (MoSCoW):** **Must** | **Should** | **Could** | **Won't**
 
@@ -31,19 +31,19 @@
 | PBI-03 | Màn hình OLED SSD1306 | Hiển thị 2 trang: Thông số môi trường và Trạng thái mạng; chuyển trang bằng nút bấm | **Should** | TV1 | `feat/sprint1-esp32` | ✅ Done |
 | PBI-04 | Ngắt GPIO cho 3 nút bấm | Bắt ngắt kèm Debounce 35ms: BTN1 đổi trang, BTN2 tắt còi, BTN3 giả lập quá nhiệt 9.5°C | **Should** | TV1 | `feat/sprint1-esp32` | ✅ Done |
 
----
-
-## 2. Kế hoạch các Sprint tiếp theo
-
 ### Sprint 2: Lưu đệm offline và bảo mật
 
 | ID | Hạng mục | Mô tả | Ưu tiên | Owner | Nhánh | Trạng thái |
 |:---|:---------|:------|:--------|:------|:------|:-----------|
-| PBI-05 | Đọc ghi thẻ MicroSD | Ghi đệm offline ra file CSV trên thẻ MicroSD qua giao tiếp SPI | **Must** | TV1 | `feat/fw-sdcard-sync` | 📋 Planned |
-| PBI-06 | Auto-Sync khi có mạng lại | Đọc file CSV và đẩy bù qua topic `gsp/v1/+/sync`, cập nhật offset đồng bộ | **Must** | TV1 | `feat/fw-sdcard-sync` | 📋 Planned |
-| PBI-07 | Lưu seq_no vào bộ nhớ | Lưu `seq_no` vào NVS Flash hoặc thẻ nhớ để tránh reset khi mất điện | **Must** | TV1 + TV4 | `feat/fw-sdcard-sync` | 📋 Planned |
-| PBI-08 | Ký số ECDSA secp256r1 thật | Thay thế chữ ký dummy bằng mbedTLS ECDSA, tạo keypair và bảo vệ private key | **Must** | TV4 | `feat/sec-ecdsa-real` | 📋 Planned |
-| PBI-09 | Backend xác thực ECDSA thật | Cập nhật `mqtt_worker.py` xác minh chữ ký ECDSA thật qua public key trong CSDL | **Must** | TV4 | `feat/sec-ecdsa-real` | 📋 Planned |
+| PBI-05 | Đọc ghi thẻ MicroSD | Ghi đệm offline ra file CSV trên thẻ MicroSD qua giao tiếp SPI | **Must** | TV1 | `feat/sprint2-offline-ecdsa` | ✅ Done |
+| PBI-06 | Auto-Sync khi có mạng lại | Đọc file CSV và đẩy bù qua topic `gsp/v1/+/sync`, cập nhật offset đồng bộ | **Must** | TV1 | `feat/sprint2-offline-ecdsa` | ✅ Done |
+| PBI-07 | Lưu seq_no vào bộ nhớ | Lưu `seq_no` vào NVS Flash hoặc thẻ nhớ để tránh reset khi mất điện | **Must** | TV1 + TV4 | `feat/sprint2-offline-ecdsa` | ✅ Done |
+| PBI-08 | Ký số ECDSA secp256r1 thật | Thay thế chữ ký dummy bằng mbedTLS ECDSA, tạo keypair và bảo vệ private key | **Must** | TV4 | `feat/sprint2-offline-ecdsa` | ✅ Done |
+| PBI-09 | Backend xác thực ECDSA thật | Cập nhật `mqtt_worker.py` xác minh chữ ký ECDSA thật qua public key trong CSDL | **Must** | TV4 | `feat/sprint2-offline-ecdsa` | ✅ Done |
+
+---
+
+## 2. Kế hoạch các Sprint tiếp theo
 
 ### Sprint 3: Cảnh báo Telegram và báo cáo
 

@@ -61,3 +61,33 @@ Cập nhật kết quả thực tế, sự cố kỹ thuật và kế hoạch th
 
 - **Tiến độ:** ✅ Hoàn thành 100% mục tiêu Sprint 1, nghiệm thu đạt yêu cầu trên phần cứng thật.
 - **Kế hoạch Sprint 2:** Triển khai lưu trữ đệm ra thẻ MicroSD khi mất mạng và chữ ký số ECDSA thật.
+
+---
+
+## Sprint 2: Lưu đệm offline và bảo mật
+
+**Cập nhật:** 2026-12-24  
+**Mục tiêu:** Không mất dữ liệu khi mất mạng hoặc mất điện; chứng minh nguồn gốc từng bản ghi bằng chữ ký ECDSA thật.
+
+### Kết quả đạt được
+
+| PBI | Hạng mục | Trạng thái | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| PBI-05 | Đọc ghi thẻ MicroSD | ✅ Done | File CSV chỉ ghi thêm, tự sửa dòng ghi dở do mất điện, tự gắn lại thẻ |
+| PBI-06 | Auto-Sync khi có mạng lại | ✅ Done | QoS 1 thật, offset chỉ tăng sau PUBACK, gói thời gian thực được ưu tiên |
+| PBI-07 | Lưu `seq_no` vào bộ nhớ | ✅ Done | Ghi NVS trước khi dùng để không dùng lại số cũ sau khi mất điện |
+| PBI-08 | Ký số ECDSA secp256r1 thật | ✅ Done | Khóa sinh trên chip, lệnh Serial `PUBKEY` chỉ in public key |
+| PBI-09 | Backend xác thực ECDSA thật | ✅ Done | Xác thực bằng public key trong CSDL, có lệnh đăng ký khóa |
+
+### Giới hạn đã biết
+
+- Bản ghi đang chờ PUBACK chỉ nằm trên RAM. Mất điện đúng lúc đó làm mất tối đa các bản ghi trong hàng đợi (thường là 1); khoảng trống `seq_no` cho biết số bản ghi bị mất.
+- Mất mạng đồng thời không có thẻ nhớ: giữ được 32 bản ghi, sau đó bỏ bản ghi mới.
+- Private key trong NVS chưa được mã hóa (RR-06). Bản tin giả có thể chiếm chỗ bản ghi thật khi Broker còn cho kết nối ẩn danh (RR-08).
+- Số dòng CSV có thể nhiều hơn số bản ghi `is_backfill = true` vài dòng: Broker đã nhận bản tin nhưng PUBACK bị mất, nên bản đẩy bù bị khử trùng lặp.
+
+### Đánh giá và Kế hoạch tiếp theo
+
+- **Tiến độ:** ✅ Hoàn thành PBI-05 đến PBI-09, nghiệm thu đạt yêu cầu trên cả ESP32 Classic và ESP32-S3.
+- **Kế hoạch Sprint 3:** Cảnh báo Telegram, ghi `audit_logs`, lọc theo thời gian (TV2); biểu đồ chuỗi thời gian, xuất CSV và bộ lọc lịch sử (TV3).
+- **Rủi ro còn lại:** RR-08 được giảm khi bật xác thực Mosquitto (PBI-16, Sprint 4).

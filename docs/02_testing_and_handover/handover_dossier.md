@@ -20,7 +20,7 @@
 
 | Mã thiết bị | Tên thiết bị | Vị trí thử nghiệm | Vi điều khiển | Phiên bản Firmware |
 | :--- | :--- | :--- | :--- | :--- |
-| `GSP-TRUCK-01` | Thiết bị giám sát kho lạnh | Thùng bảo quản vaccine | ESP32 / ESP32-S3 | v1.1.0-sprint1 |
+| `GSP-TRUCK-01` | Thiết bị giám sát kho lạnh | Thùng bảo quản vaccine | ESP32 / ESP32-S3 | v1.2.0-sprint2 |
 
 ---
 
@@ -29,7 +29,9 @@
 1. **Giám sát dữ liệu:** Mở trình duyệt tại `http://localhost:5173`. Trạng thái thiết bị hiển thị `ONLINE`, dữ liệu nhiệt ẩm cập nhật theo thời gian thực.
 2. **Xử lý báo động tại chỗ:** Khi còi kêu do nhiệt độ ra ngoài dải +2.0°C đến +8.0°C, nhấn nút BTN2 (GPIO33 trên Classic / GPIO5 trên S3) để tắt chuông.
 3. **Cấu hình lại WiFi:** Nhấn giữ nút BOOT (GPIO0) trong 5 giây. Kết nối vào mạng `GSP-ESP32-XXXX`, truy cập `http://192.168.4.1` để nhập thông tin mạng mới.
-4. **Kiểm toán dữ liệu:** Nhấn nút "Kiểm toán chuỗi chữ ký GSP" trên Web Dashboard để đối soát tính toàn vẹn của chuỗi dữ liệu.
+4. **Đăng ký khóa thiết bị:** Làm một lần cho mỗi mạch, trước khi cấu hình WiFi. Xem README mục 5, bước 2.
+5. **Lấy thẻ MicroSD để đối chiếu:** Ngắt nguồn mạch rồi rút thẻ. File `gsp_buffer.csv` chứa mọi bản ghi phát sinh khi mất mạng, kể cả bản ghi đã đồng bộ. Không sửa hoặc xóa `gsp_sync.txt`.
+6. **Kiểm toán dữ liệu:** Nhấn nút "Kiểm toán chuỗi chữ ký GSP" trên Web Dashboard để đối soát tính toàn vẹn của chuỗi dữ liệu.
 
 ---
 
@@ -39,6 +41,9 @@
 | :--- | :--- | :--- |
 | Web báo `OFFLINE` | Mất nguồn hoặc ngắt kết nối WiFi quá 30 giây | Kiểm tra nguồn cấp và điểm phát sóng WiFi |
 | Bản ghi có nhãn đỏ `TAMPERED` | Dữ liệu bị can thiệp trái phép trên đường truyền | Nhấn nút kiểm toán để xác định gói tin bị sửa đổi |
+| Mọi bản ghi đều `TAMPERED`, kể cả khi không bị can thiệp | Chưa đăng ký public key, hoặc Simulator và mạch thật dùng chung `device_id` nhưng khác khóa | Xem log Backend, đăng ký lại khóa của nguồn dữ liệu đang dùng |
+| OLED báo `SD: MISSING` | Thẻ lỏng, sai định dạng hoặc sai dây SPI | Kiểm tra thẻ FAT32 và dây nối; firmware tự gắn lại sau 15 giây |
+| Serial báo `[ECDSA ERROR]` | Khóa trong NVS bị hỏng hoặc NVS không ghi được | Chạy `pio run -t erase`, nạp lại firmware, cấu hình lại WiFi và đăng ký khóa mới bằng `--replace` |
 | Web báo `WS Reconnecting...` | Backend khởi động lại hoặc cổng 8000 bị chặn | Kiểm tra trạng thái container Backend qua lệnh `docker compose ps` |
 
 ---
@@ -48,7 +53,8 @@
 - [x] 1. Không lưu cứng mật khẩu WiFi trong Git; quản lý cấu hình qua NVS Flash.
 - [x] 2. Kiến trúc dữ liệu một chiều: Thiết bị biên không mở cổng nhận lệnh điều khiển từ xa.
 - [x] 3. Tính mã băm SHA-256 trên Canonical String tại thiết bị trước khi gửi.
-- [ ] 4. Ký số ECDSA secp256r1 thực tế (Kế hoạch Sprint 2).
+- [x] 4. Ký số ECDSA secp256r1 thực tế; private key sinh trên chip, không có lệnh xuất ra ngoài.
+- [ ] 4b. Bật Flash Encryption và Secure Boot để chống đọc private key qua cổng USB (ghi eFuse, không thể hoàn tác).
 - [x] 5. Đánh số gói `seq_no` kết hợp timestamp `ts_rtc` chống Replay Attack.
 - [x] 6. Khóa cứng thao tác UPDATE và DELETE trên bảng `telemetry_logs` bằng Trigger CSDL.
 - [ ] 7. Ghi nhật ký kiểm toán vào bảng `audit_logs` (Kế hoạch Sprint 3).

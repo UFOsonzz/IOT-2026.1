@@ -27,7 +27,7 @@ Hệ thống cơ sở dữ liệu TimescaleDB (PostgreSQL 16) tại `infra/db/in
 | `device_name` | `VARCHAR(100)` | `NOT NULL` | Tên kho lạnh hoặc xe tải gắn thiết bị. |
 | `storage_type` | `VARCHAR(20)` | `NOT NULL` | Chế độ bảo quản (`MEDICAL_2_8C`, `SEAFOOD_FROZEN`). |
 | `temp_min_c`, `temp_max_c` | `NUMERIC(5,2)` | `NOT NULL` | Ngưỡng nhiệt độ bảo quản chuẩn (+2.00°C đến +8.00°C). |
-| `ecdsa_pub_key` | `TEXT` | `NOT NULL` | Public key ECDSA `secp256r1` để xác minh chữ ký gói tin. |
+| `ecdsa_pub_key` | `TEXT` | `NOT NULL` | Public key ECDSA `secp256r1` dạng PEM để xác minh chữ ký; `UNREGISTERED` khi chưa đăng ký. |
 | `mqtt_token_hash` | `VARCHAR(64)` | `NOT NULL` | Mã băm SHA-256 của token xác thực MQTT. |
 | `fw_version` | `VARCHAR(16)` | `DEFAULT '1.0.0'` | Phiên bản firmware trên vi điều khiển. |
 | `is_online` | `BOOLEAN` | `DEFAULT FALSE` | Trạng thái kết nối (cập nhật qua topic `status` hoặc LWT). |
@@ -46,7 +46,7 @@ Hệ thống cơ sở dữ liệu TimescaleDB (PostgreSQL 16) tại `infra/db/in
 | `temp_c`, `hum_pct`, `bat_v` | `NUMERIC` | `NOT NULL` | Nhiệt độ (°C), Độ ẩm (%RH), Điện áp pin (V). |
 | `alert_code` | `SMALLINT` | `DEFAULT 0` | 0: Bình thường; 1: Vượt ngưỡng trên; 2: Dưới ngưỡng sàn. |
 | `sha256_hash` | `CHAR(64)` | `NOT NULL` | Mã băm SHA-256 của chuỗi chuẩn hóa Canonical String. |
-| `ecdsa_sig` | `VARCHAR(160)` | `NOT NULL` | Chữ ký số ECDSA từ thiết bị. |
+| `ecdsa_sig` | `VARCHAR(160)` | `NOT NULL` | Chữ ký ECDSA cấu trúc DER, mã hóa hex (tối đa 144 ký tự). |
 | `sig_verified` | `BOOLEAN` | `NOT NULL` | Kết quả xác minh chữ ký (FALSE nếu dữ liệu bị sửa đổi). |
 
 ### 2.3. Bảng `alerts`
@@ -70,8 +70,8 @@ Hệ thống cơ sở dữ liệu TimescaleDB (PostgreSQL 16) tại `infra/db/in
 | Trường | Kiểu dữ liệu | Ràng buộc | Nghiệp vụ |
 | :--- | :--- | :--- | :--- |
 | `audit_id` | `BIGSERIAL` | `PRIMARY KEY` | Định danh sự kiện kiểm toán tự tăng. |
-| `event_type` | `VARCHAR(50)` | `NOT NULL` | Loại sự kiện (`SYSTEM_INIT`, `TAMPER_DETECTED`, `CHAIN_VERIFIED`). |
-| `actor` | `VARCHAR(64)` | `DEFAULT 'SYSTEM'` | Nguồn thực hiện (`DB_INIT_SCRIPT`, `MQTT_WORKER`, `INSPECTOR_API`). |
+| `event_type` | `VARCHAR(50)` | `NOT NULL` | Loại sự kiện (`SYSTEM_INIT`, `DEVICE_KEY_REGISTERED`, `TAMPER_DETECTED`, `CHAIN_VERIFIED`). |
+| `actor` | `VARCHAR(64)` | `DEFAULT 'SYSTEM'` | Nguồn thực hiện (`DB_INIT_SCRIPT`, `REGISTER_KEY_CLI`, `MQTT_WORKER`, `INSPECTOR_API`). |
 | `device_id` | `VARCHAR(32)` | `NULL` | Thiết bị liên quan đến sự kiện (nếu có). |
 | `description` | `TEXT` | `NOT NULL` | Mô tả chi tiết sự kiện phục vụ thanh tra GSP. |
 | `metadata` | `JSONB` | `NULL` | Dữ liệu ngữ cảnh bổ sung (mã băm đối chiếu, gói tin bị sửa). |

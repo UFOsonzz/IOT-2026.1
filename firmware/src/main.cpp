@@ -3,7 +3,10 @@
 #include "app_types.h"
 #include "crypto_signer.h"
 #include "mqtt_service.h"
+#include "offline_buffer.h"
 #include "peripheral_manager.h"
+#include "sequence_store.h"
+#include "telemetry_uplink.h"
 #include "wifi_manager.h"
 
 namespace {
@@ -11,8 +14,25 @@ namespace {
 PeripheralManager g_peripherals;
 WifiManager       g_wifi;
 MqttService       g_mqtt;
+OfflineBuffer     g_offlineBuffer;
+TelemetryUplink   g_uplink(g_mqtt, g_offlineBuffer);
 QueueHandle_t     g_telemetryQueue = nullptr;
-uint32_t          g_sequenceNumber = 1000;
+SequenceStore     g_sequence;
+
+// Two decimals, as signed. Adding +0.0f turns -0.0f into 0.0f: SQL has no negative zero, so a
+// signature over "-0.00" could not be re-verified from the database.
+float roundToCenti(float value) {
+    return roundf(value * 100.0f) / 100.0f + 0.0f;
+}
+
+// Only the public half can be printed; it is registered in devices.ecdsa_pub_key.
+bool handleCryptoCommand(const char* command) {
+    if (strcmp(command, "PUBKEY") != 0) return false;
+    char pem[crypto::PUBLIC_KEY_PEM_SIZE];
+    if (crypto::exportPublicKeyPem(pem, sizeof(pem))) Serial.print(pem);
+    else Serial.println(F("[ECDSA ERROR] No device key"));
+    return true;
+}
 
 // Core 0: Deterministic sensing, I2C HMI, local alarm relay, and cryptographic signing
 void sensingTask(void* pvParameters) {
@@ -37,14 +57,16 @@ void sensingTask(void* pvParameters) {
 
             TelemetryPacket pkt = {};
             strncpy(pkt.device_id, DEVICE_ID, sizeof(pkt.device_id) - 1);
-            pkt.seq_no     = ++g_sequenceNumber;
+            pkt.seq_no     = g_sequence.next();
             pkt.ts_rtc     = r.epoch;
-            pkt.temp_c     = roundf(r.temp * 100.0f) / 100.0f;
-            pkt.hum_pct    = roundf(r.hum * 100.0f) / 100.0f;
-            pkt.bat_v      = roundf(r.battery * 100.0f) / 100.0f;
+            pkt.temp_c     = roundToCenti(r.temp);
+            pkt.hum_pct    = roundToCenti(r.hum);
+            pkt.bat_v      = roundToCenti(r.battery);
             pkt.alert_code = r.alert;
 
-            crypto::signTelemetryPacket(pkt);
+            if (!crypto::signTelemetryPacket(pkt)) {
+                Serial.println(F("[Core 0] Signing failed; packet sent as UNSIGNED"));
+            }
 
             if (xQueueSend(g_telemetryQueue, &pkt, 0) != pdPASS) {
                 Serial.println(F("[Core 0] Telemetry queue full; packet dropped"));
@@ -60,10 +82,11 @@ void sensingTask(void* pvParameters) {
     }
 }
 
-// Core 1: Non-deterministic network I/O, Web Portal, UDP discovery, and MQTT publishing
+// Core 1: Non-deterministic I/O: Web Portal, UDP discovery, MQTT publishing, MicroSD buffering
 void networkTask(void* pvParameters) {
     Serial.printf("[Core %d] Network task started\n", xPortGetCoreID());
     g_mqtt.begin(DEVICE_ID);
+    g_offlineBuffer.begin();
 
     TelemetryPacket rxPkt;
     uint32_t lastReconnectMs = 0;
@@ -86,18 +109,18 @@ void networkTask(void* pvParameters) {
         const IPAddress activeIp = staConnected ? WiFi.localIP() : WiFi.softAPIP();
         g_peripherals.setNetwork(staConnected, g_mqtt.isConnected(), activeIp.toString().c_str());
 
-        if (xQueueReceive(g_telemetryQueue, &rxPkt, pdMS_TO_TICKS(50)) == pdPASS) {
-            if (g_wifi.canSendData()) {
-                const String targetIp = g_wifi.getTargetIP();
-                if (g_mqtt.ensureConnected(targetIp)) {
-                    if (!g_mqtt.publishTelemetry(rxPkt)) {
-                        g_wifi.invalidateCache();
-                    }
-                } else {
-                    g_wifi.invalidateCache();
-                }
-            }
+        g_offlineBuffer.maintain();
+
+        // Peek first: a packet leaves the queue only after the broker or the card holds it.
+        if (xQueuePeek(g_telemetryQueue, &rxPkt, pdMS_TO_TICKS(50)) == pdPASS && g_uplink.deliver(rxPkt)) {
+            xQueueReceive(g_telemetryQueue, &rxPkt, 0);
         }
+
+        // Live packets always go first; the backlog drains in small batches between them.
+        if (uxQueueMessagesWaiting(g_telemetryQueue) == 0) {
+            g_uplink.syncBacklog(SYNC_BATCH_RECORDS);
+        }
+        g_peripherals.setStorage(g_offlineBuffer.isReady(), g_offlineBuffer.pendingBytes());
 
         vTaskDelay(pdMS_TO_TICKS(20));
     }
@@ -113,6 +136,9 @@ void setup() {
 
     g_peripherals.begin();
     g_wifi.begin();
+    g_sequence.begin();
+    crypto::begin(); // After WiFi: key generation needs the radio-backed hardware RNG.
+    g_peripherals.setCommandHandler(handleCryptoCommand);
 
     g_telemetryQueue = xQueueCreate(TELEMETRY_QUEUE_LEN, sizeof(TelemetryPacket));
     if (!g_telemetryQueue) {
@@ -120,8 +146,8 @@ void setup() {
         for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
     }
 
-    xTaskCreatePinnedToCore(sensingTask, "SenseTask", 8192, nullptr, 2, nullptr, 0);
-    xTaskCreatePinnedToCore(networkTask, "NetTask",   8192, nullptr, 1, nullptr, 1);
+    xTaskCreatePinnedToCore(sensingTask, "SenseTask", 12288, nullptr, 2, nullptr, 0);
+    xTaskCreatePinnedToCore(networkTask, "NetTask",  10240, nullptr, 1, nullptr, 1);
 }
 
 void loop() {

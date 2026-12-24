@@ -10,8 +10,7 @@ main (luôn chạy ổn định)
  ├── [Merge feat/walking-skeleton]       ← Mốc Baseline
  │
  ├── feat/sprint1-esp32                  ← TV1: Cảm biến I2C, RTC, OLED, Nút bấm
- ├── feat/fw-sdcard-sync                 ← TV1 + TV4: Ghi đệm MicroSD offline
- ├── feat/sec-ecdsa-real                 ← TV4: Chữ ký ECDSA thực
+ ├── feat/sprint2-offline-ecdsa          ← TV1 + TV4: Ghi đệm MicroSD, Auto-Sync, chữ ký ECDSA thực
  ├── feat/be-telegram-audit              ← TV2: Telegram Bot, audit_logs
  └── feat/web-chart-export               ← TV3: Biểu đồ, Xuất CSV
 ```

@@ -1,14 +1,15 @@
 import asyncio
-import hashlib
 import json
 import logging
+import math
 import os
 from datetime import datetime, timezone
 from typing import Any
 
 import paho.mqtt.client as mqtt
 
-from app.db import insert_alert, insert_telemetry, update_device_status
+from app.db import get_device_public_key, insert_alert, insert_telemetry, update_device_status
+from app.signature import SignatureStatus, build_canonical_string, compute_sha256_hex, verify_signature
 
 logger = logging.getLogger("gsp.mqtt_worker")
 
@@ -24,39 +25,17 @@ SUBSCRIBED_TOPICS = [
 ]
 
 
-def build_canonical_string(
-    device_id: str,
-    seq_no: int,
-    ts_rtc: int,
-    temp_c: float,
-    hum_pct: float,
-    alert_code: int,
-) -> str:
-    """
-    Tái tạo chuỗi chuẩn hóa (Canonical String) đúng theo Data Contract:
-    "<device_id>|<seq_no>|<ts_rtc>|<temp_2dec>|<hum_2dec>|<alert_code>"
-    Ví dụ: "GSP-TRUCK-01|1042|1761526800|4.25|62.50|0"
-    """
-    return f"{device_id}|{int(seq_no)}|{int(ts_rtc)}|{float(temp_c):.2f}|{float(hum_pct):.2f}|{int(alert_code)}"
+# Độ dài cột trong telemetry_logs: cắt bớt để gói tin giả vẫn lưu được làm bằng chứng.
+SHA256_COLUMN_LENGTH = 64
+SIGNATURE_COLUMN_LENGTH = 160
 
 
-def compute_sha256_hex(canonical_str: str) -> str:
-    """Tính mã băm SHA-256 (64 ký tự hex chữ thường) của chuỗi chuẩn hóa."""
-    return hashlib.sha256(canonical_str.encode("utf-8")).hexdigest()
-
-
-def verify_dummy_signature(payload: dict[str, Any], computed_sha256: str) -> bool:
-    """
-    Kiểm tra tính toàn vẹn SHA-256 và chữ ký số ECDSA ở bản chạy thông (Walking Skeleton):
-    sig_verified = (computed_sha256 == payload['sha256_hash']) and
-                   (payload['ecdsa_sig'].startswith("DUMMY_SIG_OK") or len(payload['ecdsa_sig']) >= 64)
-    """
-    received_hash = str(payload.get("sha256_hash", "")).strip().lower()
-    received_sig = str(payload.get("ecdsa_sig", "")).strip()
-
-    hash_matches = computed_sha256.lower() == received_hash
-    sig_matches = received_sig.startswith("DUMMY_SIG_OK") or len(received_sig) >= 64
-    return bool(hash_matches and sig_matches)
+def parse_measurement(payload: dict[str, Any], field: str) -> float:
+    """Đọc số đo làm tròn 2 chữ số; từ chối NaN/Infinity vì làm hỏng JSON trả về từ API."""
+    value = float(payload[field])
+    if not math.isfinite(value):
+        raise ValueError(f"{field} không phải số hữu hạn: {value}")
+    return round(value, 2)
 
 
 class GSPMqttWorker:
@@ -156,9 +135,9 @@ class GSPMqttWorker:
         device_id = str(payload.get("device_id", topic_device_id))
         seq_no = int(payload["seq_no"])
         ts_rtc = int(payload["ts_rtc"])
-        temp_c = round(float(payload["temp_c"]), 2)
-        hum_pct = round(float(payload["hum_pct"]), 2)
-        bat_v = round(float(payload["bat_v"]), 2)
+        temp_c = parse_measurement(payload, "temp_c")
+        hum_pct = parse_measurement(payload, "hum_pct")
+        bat_v = parse_measurement(payload, "bat_v")
         alert_code = int(payload.get("alert_code", 0))
         sha256_hash = str(payload.get("sha256_hash", ""))
         ecdsa_sig = str(payload.get("ecdsa_sig", ""))
@@ -174,8 +153,14 @@ class GSPMqttWorker:
         )
         computed_sha256 = compute_sha256_hex(canonical_str)
 
-        # 2. Xác thực chữ ký Dummy theo đúng hợp đồng giao tiếp
-        sig_verified = verify_dummy_signature(payload, computed_sha256)
+        # 2. Xác thực chữ ký ECDSA bằng public key đã đăng ký của thiết bị
+        sig_status = verify_signature(
+            canonical_str=canonical_str,
+            received_hash=sha256_hash,
+            signature_hex=ecdsa_sig,
+            public_key_pem=get_device_public_key(device_id),
+        )
+        sig_verified = sig_status is SignatureStatus.VALID
         is_backfill = channel == "sync"
 
         record = {
@@ -187,17 +172,26 @@ class GSPMqttWorker:
             "hum_pct": hum_pct,
             "bat_v": bat_v,
             "alert_code": alert_code,
-            "sha256_hash": sha256_hash,
-            "ecdsa_sig": ecdsa_sig,
+            "sha256_hash": sha256_hash[:SHA256_COLUMN_LENGTH],
+            "ecdsa_sig": ecdsa_sig[:SIGNATURE_COLUMN_LENGTH],
             "sig_verified": sig_verified,
         }
 
         # 3. Lưu vào Hypertable TimescaleDB (chống trùng lặp bằng ON CONFLICT DO NOTHING)
         inserted = insert_telemetry(record)
 
-        if not sig_verified:
+        if sig_status is SignatureStatus.KEY_NOT_REGISTERED:
             logger.warning(
-                "CẢNH BÁO GIẢ MẠO DỮ LIỆU! Thiết bị=%s, seq_no=%d, hash_nhận=%s, hash_tính=%s",
+                "Thiết bị %s chưa đăng ký public key; seq_no=%d bị đánh dấu không hợp lệ. "
+                "Đăng ký bằng: python -m app.register_device_key %s",
+                device_id,
+                seq_no,
+                device_id,
+            )
+        elif not sig_verified:
+            logger.warning(
+                "CẢNH BÁO GIẢ MẠO DỮ LIỆU! Lý do=%s, thiết bị=%s, seq_no=%d, hash_nhận=%s, hash_tính=%s",
+                sig_status.value,
                 device_id,
                 seq_no,
                 sha256_hash,

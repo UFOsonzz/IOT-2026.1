@@ -16,8 +16,14 @@ source .venv/bin/activate
 # 3. Cài đặt thư viện
 echo "-> Đang cài đặt thư viện paho-mqtt..."
 pip install --upgrade pip --quiet
-pip install paho-mqtt customtkinter --quiet
+pip install paho-mqtt customtkinter cryptography --quiet
 
-# 4. Chạy kịch bản giả lập
+# 4. Đăng ký public key của Simulator với Backend (không tự ghi đè khóa của mạch thật)
+echo "-> Đang đăng ký public key của Simulator..."
+python tools/device_identity.py "${DEVICE_ID:-GSP-TRUCK-01}" \
+    | docker compose exec -T backend python -m app.register_device_key "${DEVICE_ID:-GSP-TRUCK-01}" \
+    || echo "   Chưa đăng ký được khóa: bản tin sẽ bị đánh dấu TAMPERED (xem README mục 4)."
+
+# 5. Chạy kịch bản giả lập
 echo "-> Đang chạy Simulator..."
 python tools/gui_simulator.py

@@ -10,6 +10,7 @@
 #include <type_traits>
 
 #define IRAM_ATTR
+using String = std::string;
 #define F(x) x
 #define LOW 0
 #define HIGH 1

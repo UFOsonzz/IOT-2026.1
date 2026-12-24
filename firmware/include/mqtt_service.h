@@ -1,8 +1,9 @@
 #pragma once
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <WiFi.h>
-#include <PubSubClient.h>
+#include <MQTT.h>
 #include "app_config.h"
 #include "app_types.h"
 
@@ -12,11 +13,14 @@ public:
     void loop();
     bool isConnected();
     bool ensureConnected(const String& brokerIp);
+    // True only after the broker acknowledged (PUBACK) every message of the packet.
     bool publishTelemetry(const TelemetryPacket& pkt);
 
 private:
+    bool publishJson(const char* topic, const JsonDocument& doc);
+
     WiFiClient wifiClient_;
-    PubSubClient mqttClient_{wifiClient_};
+    MQTTClient mqttClient_{MQTT_BUFFER_SIZE};
     String currentBrokerIp_;
     String clientId_;
 
