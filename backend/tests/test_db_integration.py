@@ -4,6 +4,7 @@ import os
 import time
 import uuid
 
+import psycopg2
 import pytest
 
 from app import db
@@ -61,3 +62,68 @@ def test_resynced_telemetry_is_stored_once_with_full_length_signature(device_id)
     assert db.insert_telemetry({**record, "is_backfill": True}) is False
     summary = db.verify_device_chain(device_id)
     assert summary["total_records"] == 1 and summary["chain_intact"] is True
+
+
+def audit_events(device_id) -> list[str]:
+    rows = execute("SELECT event_type FROM audit_logs WHERE device_id = %s ORDER BY audit_id", (device_id,))
+    return [row["event_type"] for row in rows]
+
+
+def telemetry(device_id, index=0, **changes) -> dict:
+    return {"device_id": device_id, "seq_no": index, "ts_rtc": 1_790_000_000 + 10 * index, "temp_c": 4.25,
+            "hum_pct": 62.5, "bat_v": 4.1, "alert_code": 0, "sha256_hash": "a" * 64, "ecdsa_sig": "ff",
+            "sig_verified": True, **changes}
+
+
+def test_alert_and_audit_row_are_written_together(device_id):
+    alert = {"device_id": device_id, "seq_no": 5, "alert_code": 1, "temp_c": 9.5, "hum_pct": 60,
+             "message": "quá nhiệt", "ts_rtc": int(time.time())}
+    alert_id = db.insert_alert(alert)
+    db.insert_alert(alert)
+    rows = execute("SELECT event_type, actor, metadata FROM audit_logs WHERE device_id = %s", (device_id,))
+    assert len(rows) == 1 and rows[0]["event_type"] == "THRESHOLD_VIOLATION" and rows[0]["actor"] == "MQTT_WORKER"
+    assert rows[0]["metadata"]["alert_id"] == alert_id and rows[0]["metadata"]["temp_c"] == 9.5
+
+
+def test_alert_of_unknown_device_is_refused():
+    with pytest.raises(psycopg2.errors.ForeignKeyViolation):
+        db.insert_alert({"device_id": "NO-SUCH", "seq_no": 1, "ts_rtc": int(time.time())})
+
+
+def test_connectivity_is_audited_only_on_change(device_id):
+    db.update_device_status(device_id, True)
+    db.update_device_status(device_id, True)  # retained message sau khi Backend khởi động lại
+    db.update_device_status(device_id, False)
+    db.insert_telemetry(telemetry(device_id))  # đặt is_online = TRUE
+    db.update_device_status(device_id, False)
+    db.update_device_status(device_id, True)
+    assert audit_events(device_id) == ["DEVICE_ONLINE", "DEVICE_OFFLINE", "DEVICE_ONLINE"]
+    db.update_device_status("NO-SUCH", True)
+    assert audit_events("NO-SUCH") == []
+
+
+def test_redelivery_is_distinguished_from_forgery(device_id):
+    record = telemetry(device_id, temp_c=4.33)
+    db.insert_telemetry(record)
+    assert db.is_telemetry_stored(record) is True
+    assert db.is_telemetry_stored({**record, "temp_c": 5.0}) is False
+
+
+def test_time_range_and_cursor_paginate_without_gaps(device_id):
+    for index in range(7):
+        db.insert_telemetry(telemetry(device_id, index))
+    low, high = (db.parse_timestamp(1_790_000_000 + 10 * i) for i in (1, 5))
+    seen, cursor, more = [], None, True
+    while more:
+        page, more = db.get_device_telemetry(device_id, 2, cursor, low, high)
+        seen += [row["seq_no"] for row in page]
+        cursor = page[-1]["ts_rtc"]
+    assert seen == [5, 4, 3, 2, 1]
+    assert [row["seq_no"] for row in db.iter_device_telemetry(device_id, low, high)] == [1, 2, 3, 4, 5]
+    _, more = db.get_device_telemetry(device_id, 7)
+    assert more is False
+
+
+def test_audit_failure_does_not_raise(device_id, caplog):
+    db.insert_audit_log("X" * 51, device_id, "quá dài", {})
+    assert "audit_logs" in caplog.text and audit_events(device_id) == []

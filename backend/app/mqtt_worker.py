@@ -7,9 +7,19 @@ from datetime import datetime, timezone
 from typing import Any
 
 import paho.mqtt.client as mqtt
+import psycopg2
 
-from app.db import get_device_public_key, insert_alert, insert_telemetry, update_device_status
+from app.alert_messages import VIOLATION_LABELS, is_late, tamper_message, violation_message
+from app.db import (
+    get_device_public_key,
+    insert_alert,
+    insert_audit_log,
+    insert_telemetry,
+    is_telemetry_stored,
+    update_device_status,
+)
 from app.signature import SignatureStatus, build_canonical_string, compute_sha256_hex, verify_signature
+from app.telegram_notifier import TelegramNotifier
 
 logger = logging.getLogger("gsp.mqtt_worker")
 
@@ -41,12 +51,14 @@ def parse_measurement(payload: dict[str, Any], field: str) -> float:
 class GSPMqttWorker:
     """
     Worker lắng nghe MQTT Broker với Persistent Session (clean_session=False, QoS=1).
-    Xác thực chữ ký số, lưu vào TimescaleDB và đẩy sự kiện qua asyncio.Queue xuống WebSocket.
+    Xác thực chữ ký số, lưu vào TimescaleDB, đẩy sự kiện qua asyncio.Queue xuống WebSocket
+    và chuyển sự cố cho TelegramNotifier.
     """
 
-    def __init__(self, event_queue: asyncio.Queue, loop: asyncio.AbstractEventLoop):
+    def __init__(self, event_queue: asyncio.Queue, loop: asyncio.AbstractEventLoop, notifier: TelegramNotifier):
         self.event_queue = event_queue
         self.loop = loop
+        self.notifier = notifier
 
         # Tương thích cả paho-mqtt 1.x và 2.x
         if hasattr(mqtt, "CallbackAPIVersion"):
@@ -210,6 +222,38 @@ class GSPMqttWorker:
         }
         self._enqueue_ws_event(ws_event)
 
+        if sig_status in (SignatureStatus.HASH_MISMATCH, SignatureStatus.SIGNATURE_INVALID):
+            self._report_tampering(record, sig_status, computed_sha256, inserted)
+
+    def _report_tampering(
+        self,
+        record: dict[str, Any],
+        sig_status: SignatureStatus,
+        computed_sha256: str,
+        inserted: bool,
+    ) -> None:
+        """Ghi audit_logs và báo Telegram; bỏ qua nếu chỉ là bản tin QoS 1 giao lặp."""
+        if not inserted and is_telemetry_stored(record):
+            return
+        insert_audit_log(
+            "TAMPER_DETECTED",
+            record["device_id"],
+            f"Goi tin #{record['seq_no']} khong vuot qua xac thuc: {sig_status.value}",
+            {
+                "reason": sig_status.value,
+                "seq_no": record["seq_no"],
+                "ts_rtc": datetime.fromtimestamp(record["ts_rtc"], tz=timezone.utc).isoformat(),
+                "temp_c": record["temp_c"],
+                "hum_pct": record["hum_pct"],
+                "alert_code": record["alert_code"],
+                "is_backfill": record["is_backfill"],
+                "stored_in_telemetry_logs": inserted,
+                "received_sha256": record["sha256_hash"],
+                "computed_sha256": computed_sha256,
+            },
+        )
+        self.notifier.notify((record["device_id"], "TAMPER"), tamper_message(record, sig_status))
+
     def _handle_status(self, topic_device_id: str, payload: dict[str, Any]) -> None:
         state_str = str(payload.get("state", "OFFLINE")).upper()
         is_online = state_str == "ONLINE"
@@ -229,17 +273,33 @@ class GSPMqttWorker:
     def _handle_alert(self, topic_device_id: str, payload: dict[str, Any]) -> None:
         device_id = str(payload.get("device_id", topic_device_id))
         ts_rtc = int(payload.get("ts_rtc", int(datetime.now(timezone.utc).timestamp())))
+        alert_code = int(payload.get("alert_code", 1))
+        if alert_code not in VIOLATION_LABELS:
+            # Mỗi mã có cooldown riêng, nên mã lạ sẽ giúp kẻ tấn công gửi tràn Telegram.
+            raise ValueError(f"alert_code không hợp lệ: {alert_code}")
         alert_record = {
             "device_id": device_id,
             "seq_no": int(payload.get("seq_no", 0)),
-            "alert_code": int(payload.get("alert_code", 1)),
+            "alert_code": alert_code,
             "severity": str(payload.get("severity", "CRITICAL")),
-            "temp_c": float(payload.get("temp_c", 0.0)),
-            "hum_pct": float(payload.get("hum_pct", 0.0)),
+            "temp_c": parse_measurement(payload, "temp_c"),
+            "hum_pct": parse_measurement(payload, "hum_pct"),
             "message": str(payload.get("message", "Cảnh báo vượt ngưỡng nhiệt độ GSP!")),
             "ts_rtc": ts_rtc,
         }
-        alert_id = insert_alert(alert_record)
+        try:
+            alert_id = insert_alert(alert_record)
+            is_new = alert_id is not None
+        except psycopg2.OperationalError as exc:
+            # CSDL ngừng hoạt động không được làm mất cảnh báo quá nhiệt.
+            logger.error("Không lưu được cảnh báo của thiết bị %s: %s", device_id, exc)
+            alert_id, is_new = None, True
+
+        if is_new:
+            if is_late(ts_rtc, datetime.now(timezone.utc)):
+                self.notifier.notify_late_violation(alert_record)
+            else:
+                self.notifier.notify((device_id, "VIOLATION", alert_code), violation_message(alert_record))
 
         ws_event = {
             "event": "alert",

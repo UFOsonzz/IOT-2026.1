@@ -1,7 +1,9 @@
 import json
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import psycopg2
 import pytest
 
 from app import mqtt_worker
@@ -14,8 +16,13 @@ def worker(monkeypatch, device_key):
     saved = []
     monkeypatch.setattr(mqtt_worker, "get_device_public_key", {"GSP-TRUCK-01": pem_of(device_key)}.get)
     monkeypatch.setattr(mqtt_worker, "insert_telemetry", lambda record: saved.append(record) or True)
-    instance = mqtt_worker.GSPMqttWorker(event_queue=MagicMock(), loop=MagicMock())
+    monkeypatch.setattr(mqtt_worker, "is_telemetry_stored", lambda record: False)
+    monkeypatch.setattr(mqtt_worker, "insert_alert", lambda record: 1)
+    audits = []
+    monkeypatch.setattr(mqtt_worker, "insert_audit_log", lambda *args: audits.append(args))
+    instance = mqtt_worker.GSPMqttWorker(event_queue=MagicMock(), loop=MagicMock(), notifier=MagicMock())
     instance.saved = saved
+    instance.audits = audits
     return instance
 
 
@@ -67,3 +74,78 @@ def test_non_finite_measurements_are_rejected(worker, device_key, field, caplog)
     body = json.dumps(signed_payload(device_key, **{field: float("nan")})).encode()
     worker._on_message(None, None, SimpleNamespace(topic=topic, payload=body))
     assert worker.saved == [] and "không phải số hữu hạn" in caplog.text
+
+
+def send_alert(worker, **changes) -> None:
+    alert = {"device_id": "GSP-TRUCK-01", "seq_no": 8, "ts_rtc": int(time.time()), "alert_code": 1,
+             "temp_c": "9.50", "hum_pct": "70.00", "message": "x", **changes}
+    worker._on_message(
+        None, None, SimpleNamespace(topic="gsp/v1/GSP-TRUCK-01/alert", payload=json.dumps(alert).encode())
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [({"temp_c": 4.5}, "HASH_MISMATCH"), ({"ecdsa_sig": "UNSIGNED"}, "SIGNATURE_INVALID")],
+)
+def test_tampering_is_audited_and_sent_to_telegram(worker, device_key, changes, reason):
+    receive(worker, signed_payload(device_key, **changes))
+    (event_type, device_id, _, metadata), = worker.audits
+    assert (event_type, device_id, metadata["reason"]) == ("TAMPER_DETECTED", "GSP-TRUCK-01", reason)
+    key, text = worker.notifier.notify.call_args.args
+    assert key == ("GSP-TRUCK-01", "TAMPER") and "GIẢ MẠO" in text and "#7" in text
+
+
+def test_genuine_and_unregistered_packets_raise_no_incident(worker, device_key, monkeypatch):
+    receive(worker, signed_payload(device_key))
+    monkeypatch.setattr(mqtt_worker, "get_device_public_key", lambda _: "UNREGISTERED")
+    receive(worker, signed_payload(device_key))
+    assert worker.audits == [] and not worker.notifier.notify.called
+
+
+def test_duplicate_forgery_is_reported_unless_it_is_a_redelivery(worker, device_key, monkeypatch):
+    monkeypatch.setattr(mqtt_worker, "insert_telemetry", lambda record: worker.saved.append(record) or False)
+    receive(worker, signed_payload(device_key, temp_c=4.5))
+    assert worker.audits[0][3]["stored_in_telemetry_logs"] is False
+    monkeypatch.setattr(mqtt_worker, "is_telemetry_stored", lambda record: True)
+    receive(worker, signed_payload(device_key, temp_c=4.5))
+    assert len(worker.audits) == 1 and worker.notifier.notify.call_count == 1
+
+
+def test_live_violation_notifies_with_measured_values(worker):
+    send_alert(worker)
+    key, text = worker.notifier.notify.call_args.args
+    assert key == ("GSP-TRUCK-01", "VIOLATION", 1)
+    assert "9.50°C (cao hơn ngưỡng trên)" in text and "CẢNH BÁO NHIỆT ĐỘ" in text
+
+
+def test_backfilled_violation_goes_to_the_digest(worker):
+    send_alert(worker, ts_rtc=int(time.time()) - 3600, alert_code=2, temp_c="1.00")
+    assert worker.notifier.notify_late_violation.call_args.args[0]["temp_c"] == 1.0
+    assert not worker.notifier.notify.called
+
+
+@pytest.mark.parametrize("alert_code", [0, 3, 100])
+def test_unknown_alert_code_cannot_bypass_the_cooldown(worker, alert_code, caplog):
+    send_alert(worker, alert_code=alert_code)
+    assert not worker.notifier.notify.called and "alert_code không hợp lệ" in caplog.text
+
+
+def test_redelivered_alert_is_not_notified_again(worker, monkeypatch):
+    monkeypatch.setattr(mqtt_worker, "insert_alert", lambda record: None)
+    send_alert(worker)
+    assert not worker.notifier.notify.called
+
+
+def test_alert_is_still_sent_when_database_is_down_but_not_for_unknown_device(worker, monkeypatch):
+    def fail(error):
+        def insert(record):
+            raise error
+        return insert
+
+    monkeypatch.setattr(mqtt_worker, "insert_alert", fail(psycopg2.errors.ForeignKeyViolation()))
+    send_alert(worker)
+    assert not worker.notifier.notify.called
+    monkeypatch.setattr(mqtt_worker, "insert_alert", fail(psycopg2.OperationalError("down")))
+    send_alert(worker)
+    assert worker.notifier.notify.call_count == 1

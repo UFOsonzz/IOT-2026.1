@@ -1,12 +1,33 @@
 import os
 import logging
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Generator, Optional
 
 import psycopg2
 from psycopg2.extras import Json, RealDictCursor
 
 logger = logging.getLogger("gsp.db")
+
+MAX_PAGE_SIZE = 500
+EXPORT_BATCH_SIZE = 1000
+AUDIT_ACTOR_WORKER = "MQTT_WORKER"
+
+TELEMETRY_COLUMNS = """
+    log_id,
+    device_id,
+    seq_no,
+    ts_rtc,
+    EXTRACT(EPOCH FROM ts_rtc)::BIGINT AS ts_epoch,
+    received_at,
+    is_backfill,
+    temp_c::FLOAT8 AS temp_c,
+    hum_pct::FLOAT8 AS hum_pct,
+    bat_v::FLOAT8 AS bat_v,
+    alert_code,
+    sha256_hash,
+    ecdsa_sig,
+    sig_verified
+"""
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
@@ -19,8 +40,18 @@ def get_connection():
     return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
 
 
-def _parse_timestamp(ts_val: int | float | str | datetime) -> datetime:
-    """Chuyển đổi Unix timestamp (giây) hoặc chuỗi ISO-8601 sang đối tượng datetime chuẩn UTC."""
+def parse_timestamp(ts_val: int | float | str | datetime) -> datetime:
+    """
+    Chuyển đổi Unix timestamp (giây) hoặc chuỗi ISO-8601 sang đối tượng datetime chuẩn UTC.
+    Chuỗi không ghi múi giờ được hiểu là UTC. Ném ValueError nếu không đọc được.
+    """
+    try:
+        return _to_utc_datetime(ts_val)
+    except (OverflowError, OSError) as exc:
+        raise ValueError(f"Mốc thời gian nằm ngoài phạm vi cho phép: {ts_val}") from exc
+
+
+def _to_utc_datetime(ts_val: int | float | str | datetime) -> datetime:
     if isinstance(ts_val, datetime):
         return ts_val.astimezone(timezone.utc)
     if isinstance(ts_val, (int, float)):
@@ -39,6 +70,39 @@ def _parse_timestamp(ts_val: int | float | str | datetime) -> datetime:
                 dt = dt.replace(tzinfo=timezone.utc)
             return dt.astimezone(timezone.utc)
     raise ValueError(f"Định dạng thời gian không hợp lệ: {ts_val}")
+
+
+def _insert_audit(
+    cur,
+    event_type: str,
+    actor: str,
+    device_id: str,
+    description: str,
+    metadata: dict[str, Any],
+) -> None:
+    """Ghi một dòng audit_logs trong transaction đang mở của cur."""
+    cur.execute(
+        """
+        INSERT INTO audit_logs (event_type, actor, device_id, description, metadata)
+        VALUES (%s, %s, %s, %s, %s);
+        """,
+        (event_type, actor, device_id, description, Json(metadata)),
+    )
+
+
+def insert_audit_log(event_type: str, device_id: str, description: str, metadata: dict[str, Any]) -> None:
+    """Ghi sự kiện do MQTT Worker phát hiện. Lỗi CSDL chỉ ghi log để không chặn luồng cảnh báo."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn:
+            with conn.cursor() as cur:
+                _insert_audit(cur, event_type, AUDIT_ACTOR_WORKER, device_id, description, metadata)
+    except Exception as exc:
+        logger.error("Lỗi khi ghi audit_logs (%s, thiết bị %s): %s", event_type, device_id, exc)
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 def get_device_public_key(device_id: str) -> Optional[str]:
@@ -71,16 +135,13 @@ def replace_device_public_key(device_id: str, new_pem: str, expected_pem: str) -
                 )
                 if cur.rowcount != 1:
                     return False
-                cur.execute(
-                    """
-                    INSERT INTO audit_logs (event_type, actor, device_id, description, metadata)
-                    VALUES ('DEVICE_KEY_REGISTERED', 'REGISTER_KEY_CLI', %s, %s, %s);
-                    """,
-                    (
-                        device_id,
-                        "Dang ky public key ECDSA secp256r1 cho thiet bi",
-                        Json({"old_key": expected_pem, "new_key": new_pem}),
-                    ),
+                _insert_audit(
+                    cur,
+                    "DEVICE_KEY_REGISTERED",
+                    "REGISTER_KEY_CLI",
+                    device_id,
+                    "Dang ky public key ECDSA secp256r1 cho thiet bi",
+                    {"old_key": expected_pem, "new_key": new_pem},
                 )
                 return True
     finally:
@@ -95,7 +156,7 @@ def insert_telemetry(record: dict[str, Any]) -> bool:
     Đồng thời cập nhật trạng thái trực tuyến và thời điểm xuất hiện gần nhất của thiết bị.
     Trả về True nếu bản ghi mới được chèn, False nếu bản ghi bị trùng lặp.
     """
-    ts_utc = _parse_timestamp(record["ts_rtc"])
+    ts_utc = parse_timestamp(record["ts_rtc"])
     device_id = str(record["device_id"])
 
     insert_sql = """
@@ -159,13 +220,41 @@ def insert_telemetry(record: dict[str, Any]) -> bool:
             conn.close()
 
 
+def is_telemetry_stored(record: dict[str, Any]) -> bool:
+    """
+    Kiểm tra bản ghi giống hệt đã nằm trong CSDL hay chưa. Phân biệt bản tin QoS 1 bị giao lặp
+    với gói tin giả dùng lại (device_id, ts_rtc) của một bản ghi thật.
+    """
+    sql = """
+        SELECT 1 FROM telemetry_logs
+        WHERE device_id = %(device_id)s
+          AND ts_rtc = %(ts_rtc)s
+          AND seq_no = %(seq_no)s
+          AND temp_c = %(temp_c)s::NUMERIC(5,2)
+          AND hum_pct = %(hum_pct)s::NUMERIC(5,2)
+          AND alert_code = %(alert_code)s
+          AND sha256_hash = %(sha256_hash)s
+          AND ecdsa_sig = %(ecdsa_sig)s;
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute(sql, {**record, "ts_rtc": parse_timestamp(record["ts_rtc"])})
+            return cur.fetchone() is not None
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def insert_alert(alert_record: dict[str, Any]) -> Optional[int]:
     """
     Lưu bản ghi cảnh báo khẩn cấp khi thiết bị phát hiện vượt ngưỡng GSP.
     MQTT QoS 1 có thể giao lặp một bản tin, nên cảnh báo trùng (device_id, seq_no, ts_rtc) bị bỏ qua.
-    Trả về None nếu trùng lặp hoặc lỗi.
+    Cảnh báo mới được ghi vào audit_logs trong cùng transaction.
+    Trả về None nếu trùng lặp; ném ngoại lệ psycopg2 nếu không lưu được.
     """
-    ts_utc = _parse_timestamp(alert_record["ts_rtc"])
+    ts_utc = parse_timestamp(alert_record["ts_rtc"])
     sql = """
         INSERT INTO alerts (
             device_id,
@@ -185,29 +274,42 @@ def insert_alert(alert_record: dict[str, Any]) -> Optional[int]:
         )
         RETURNING alert_id;
     """
+    params = {
+        "device_id": str(alert_record["device_id"]),
+        "seq_no": int(alert_record.get("seq_no", 0)),
+        "alert_code": int(alert_record.get("alert_code", 1)),
+        "severity": str(alert_record.get("severity", "CRITICAL")),
+        "temp_c": round(float(alert_record.get("temp_c", 0.0)), 2),
+        "hum_pct": round(float(alert_record.get("hum_pct", 0.0)), 2),
+        "message": str(alert_record.get("message", "Vi phạm ngưỡng nhiệt độ bảo quản GSP")),
+        "ts_rtc": ts_utc,
+    }
     conn = None
     try:
         conn = get_connection()
         with conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    sql,
+                cur.execute(sql, params)
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                alert_id = int(row["alert_id"])
+                _insert_audit(
+                    cur,
+                    "THRESHOLD_VIOLATION",
+                    AUDIT_ACTOR_WORKER,
+                    params["device_id"],
+                    f"Nhiet do {params['temp_c']:.2f}C vi pham nguong bao quan GSP",
                     {
-                        "device_id": str(alert_record["device_id"]),
-                        "seq_no": int(alert_record.get("seq_no", 0)),
-                        "alert_code": int(alert_record.get("alert_code", 1)),
-                        "severity": str(alert_record.get("severity", "CRITICAL")),
-                        "temp_c": round(float(alert_record.get("temp_c", 0.0)), 2),
-                        "hum_pct": round(float(alert_record.get("hum_pct", 0.0)), 2),
-                        "message": str(alert_record.get("message", "Vi phạm ngưỡng nhiệt độ bảo quản GSP")),
-                        "ts_rtc": ts_utc,
+                        "alert_id": alert_id,
+                        "seq_no": params["seq_no"],
+                        "alert_code": params["alert_code"],
+                        "temp_c": params["temp_c"],
+                        "hum_pct": params["hum_pct"],
+                        "ts_rtc": ts_utc.isoformat(),
                     },
                 )
-                row = cur.fetchone()
-                return int(row["alert_id"]) if row else None
-    except Exception as exc:
-        logger.error("Lỗi khi lưu bản ghi cảnh báo: %s", exc)
-        return None
+                return alert_id
     finally:
         if conn is not None:
             conn.close()
@@ -217,7 +319,12 @@ def update_device_status(device_id: str, is_online: bool) -> None:
     """
     Cập nhật trạng thái kết nối của thiết bị khi nhận bản tin status {"state": "ONLINE"}
     hoặc bản tin Di chúc LWT {"state": "OFFLINE"}.
+
+    Bản tin status có cờ retain nên Broker gửi lại mỗi khi Backend kết nối; audit_logs chỉ thêm dòng
+    khi trạng thái khác với sự kiện kết nối gần nhất. Không so với devices.is_online vì cột này
+    còn bị insert_telemetry cập nhật.
     """
+    event_type = "DEVICE_ONLINE" if is_online else "DEVICE_OFFLINE"
     sql = """
         UPDATE devices
         SET is_online = %s,
@@ -230,6 +337,29 @@ def update_device_status(device_id: str, is_online: bool) -> None:
         with conn:
             with conn.cursor() as cur:
                 cur.execute(sql, (is_online, is_online, device_id))
+                if cur.rowcount != 1:
+                    logger.warning("Bỏ qua trạng thái của thiết bị chưa khai báo: %s", device_id)
+                    return
+                cur.execute(
+                    """
+                    SELECT event_type FROM audit_logs
+                    WHERE device_id = %s AND event_type IN ('DEVICE_ONLINE', 'DEVICE_OFFLINE')
+                    ORDER BY audit_id DESC
+                    LIMIT 1;
+                    """,
+                    (device_id,),
+                )
+                last_event = cur.fetchone()
+                if last_event is None or last_event["event_type"] != event_type:
+                    state = "ONLINE" if is_online else "OFFLINE"
+                    _insert_audit(
+                        cur,
+                        event_type,
+                        AUDIT_ACTOR_WORKER,
+                        device_id,
+                        f"Thiet bi chuyen trang thai {state}",
+                        {"state": state},
+                    )
     except Exception as exc:
         logger.error("Lỗi khi cập nhật trạng thái thiết bị %s: %s", device_id, exc)
     finally:
@@ -291,74 +421,70 @@ def get_devices() -> list[dict[str, Any]]:
             conn.close()
 
 
+def _telemetry_filter(
+    device_id: str,
+    from_ts: Optional[datetime],
+    to_ts: Optional[datetime],
+    cursor_ts: Optional[datetime] = None,
+) -> tuple[str, list[Any]]:
+    """Dựng mệnh đề WHERE và tham số; from_ts và to_ts tính cả hai đầu mút."""
+    conditions = [
+        ("device_id = %s", device_id),
+        ("ts_rtc >= %s", from_ts),
+        ("ts_rtc <= %s", to_ts),
+        ("ts_rtc < %s", cursor_ts),
+    ]
+    active = [(clause, value) for clause, value in conditions if value is not None]
+    return " AND ".join(clause for clause, _ in active), [value for _, value in active]
+
+
 def get_device_telemetry(
     device_id: str,
     limit: int = 50,
-    cursor_ts: Optional[str] = None,
-) -> list[dict[str, Any]]:
+    cursor_ts: Optional[datetime] = None,
+    from_ts: Optional[datetime] = None,
+    to_ts: Optional[datetime] = None,
+) -> tuple[list[dict[str, Any]], bool]:
     """
-    Lấy lịch sử bản ghi đo của thiết bị có phân trang theo con trỏ thời gian (ts_rtc < cursor_ts),
-    sắp xếp từ mới nhất về cũ nhất (ts_rtc DESC).
+    Lấy một trang lịch sử đo, sắp xếp từ mới nhất về cũ nhất (ts_rtc DESC).
+    Trả về (danh sách bản ghi, còn trang cũ hơn hay không).
     """
-    safe_limit = max(1, min(int(limit), 500))
+    safe_limit = max(1, min(int(limit), MAX_PAGE_SIZE))
+    where, params = _telemetry_filter(device_id, from_ts, to_ts, cursor_ts)
+    sql = f"SELECT {TELEMETRY_COLUMNS} FROM telemetry_logs WHERE {where} ORDER BY ts_rtc DESC LIMIT %s;"
     conn = None
     try:
         conn = get_connection()
         with conn.cursor() as cur:
-            if cursor_ts:
-                cursor_dt = _parse_timestamp(cursor_ts)
-                sql = """
-                    SELECT
-                        log_id,
-                        device_id,
-                        seq_no,
-                        ts_rtc,
-                        EXTRACT(EPOCH FROM ts_rtc)::BIGINT AS ts_epoch,
-                        received_at,
-                        is_backfill,
-                        temp_c::FLOAT8 AS temp_c,
-                        hum_pct::FLOAT8 AS hum_pct,
-                        bat_v::FLOAT8 AS bat_v,
-                        alert_code,
-                        sha256_hash,
-                        ecdsa_sig,
-                        sig_verified
-                    FROM telemetry_logs
-                    WHERE device_id = %s
-                      AND ts_rtc < %s
-                    ORDER BY ts_rtc DESC
-                    LIMIT %s;
-                """
-                cur.execute(sql, (device_id, cursor_dt, safe_limit))
-            else:
-                sql = """
-                    SELECT
-                        log_id,
-                        device_id,
-                        seq_no,
-                        ts_rtc,
-                        EXTRACT(EPOCH FROM ts_rtc)::BIGINT AS ts_epoch,
-                        received_at,
-                        is_backfill,
-                        temp_c::FLOAT8 AS temp_c,
-                        hum_pct::FLOAT8 AS hum_pct,
-                        bat_v::FLOAT8 AS bat_v,
-                        alert_code,
-                        sha256_hash,
-                        ecdsa_sig,
-                        sig_verified
-                    FROM telemetry_logs
-                    WHERE device_id = %s
-                    ORDER BY ts_rtc DESC
-                    LIMIT %s;
-                """
-                cur.execute(sql, (device_id, safe_limit))
-
-            rows = cur.fetchall()
-            return [dict(r) for r in rows]
+            # Đọc dư một dòng để biết còn trang sau hay không.
+            cur.execute(sql, (*params, safe_limit + 1))
+            rows = [dict(r) for r in cur.fetchall()]
+            return rows[:safe_limit], len(rows) > safe_limit
     finally:
         if conn is not None:
             conn.close()
+
+
+def iter_device_telemetry(
+    device_id: str,
+    from_ts: Optional[datetime] = None,
+    to_ts: Optional[datetime] = None,
+) -> Generator[dict[str, Any], None, None]:
+    """
+    Duyệt toàn bộ bản ghi trong khoảng thời gian, cũ nhất trước, không nạp hết vào RAM.
+    Bên gọi phải duyệt hết hoặc gọi close() để đóng kết nối CSDL.
+    """
+    where, params = _telemetry_filter(device_id, from_ts, to_ts)
+    sql = f"SELECT {TELEMETRY_COLUMNS} FROM telemetry_logs WHERE {where} ORDER BY ts_rtc ASC;"
+    conn = get_connection()
+    try:
+        with conn.cursor(name="telemetry_export") as cur:
+            cur.itersize = EXPORT_BATCH_SIZE
+            cur.execute(sql, params)
+            for row in cur:
+                yield dict(row)
+    finally:
+        conn.close()
 
 
 def verify_device_chain(device_id: str) -> dict[str, Any]:

@@ -1,14 +1,27 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from typing import Optional
+from datetime import datetime
+from itertools import chain
+from typing import Callable, Iterator, Optional
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
-from app.db import get_device_telemetry, get_devices, verify_device_chain
+from app.csv_export import export_filename, stream_csv
+from app.db import (
+    MAX_PAGE_SIZE,
+    get_device_telemetry,
+    get_devices,
+    iter_device_telemetry,
+    parse_timestamp,
+    verify_device_chain,
+)
 from app.mqtt_worker import GSPMqttWorker
+from app.telegram_client import TelegramConfig
+from app.telegram_notifier import TelegramNotifier
 
 logging.basicConfig(
     level=logging.INFO,
@@ -82,7 +95,9 @@ class UdpDiscoveryProtocol(asyncio.DatagramProtocol):
 async def lifespan(app: FastAPI):
     """Vòng đời ứng dụng: khởi chạy MQTT Worker, UDP Discovery và trình phát WebSocket."""
     loop = asyncio.get_running_loop()
-    mqtt_worker = GSPMqttWorker(event_queue=mqtt_event_queue, loop=loop)
+    notifier = TelegramNotifier(TelegramConfig.from_env())
+    notifier.start()
+    mqtt_worker = GSPMqttWorker(event_queue=mqtt_event_queue, loop=loop, notifier=notifier)
     mqtt_worker.start()
 
     udp_transport = None
@@ -103,6 +118,7 @@ async def lifespan(app: FastAPI):
         if udp_transport is not None:
             udp_transport.close()
         mqtt_worker.stop()
+        notifier.stop()
 
 
 app = FastAPI(
@@ -125,6 +141,44 @@ app.add_middleware(
 )
 
 
+class ExportResponse(StreamingResponse):
+    """Luôn gọi on_close khi kết thúc, kể cả khi trình duyệt bỏ dở, để trả lại kết nối CSDL."""
+
+    def __init__(self, content: Iterator[str], on_close: Callable[[], None], **kwargs) -> None:
+        super().__init__(content, **kwargs)
+        self._on_close = on_close
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._on_close()
+
+
+def _parse_time_param(name: str, value: Optional[str]) -> Optional[datetime]:
+    if not value:
+        return None
+    try:
+        return parse_timestamp(value)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Tham số '{name}' không hợp lệ, cần chuỗi ISO-8601 hoặc Unix epoch (giây)",
+        ) from exc
+
+
+def _parse_time_range(from_time: Optional[str], to_time: Optional[str]) -> tuple[Optional[datetime], Optional[datetime]]:
+    from_ts = _parse_time_param("from", from_time)
+    to_ts = _parse_time_param("to", to_time)
+    if from_ts and to_ts and from_ts > to_ts:
+        raise HTTPException(status_code=400, detail="Tham số 'from' phải trước hoặc bằng 'to'")
+    return from_ts, to_ts
+
+
+FROM_QUERY = Query(default=None, alias="from", description="Từ thời điểm ts_rtc, tính cả mốc này (ISO-8601)")
+TO_QUERY = Query(default=None, alias="to", description="Đến thời điểm ts_rtc, tính cả mốc này (ISO-8601)")
+
+
 @app.get("/api/v1/devices")
 def api_get_devices():
     """
@@ -144,18 +198,22 @@ def api_get_devices():
 @app.get("/api/v1/devices/{device_id}/telemetry")
 def api_get_device_telemetry(
     device_id: str,
-    limit: int = Query(default=50, ge=1, le=500, description="Số bản ghi tối đa trên mỗi trang"),
+    limit: int = Query(default=50, ge=1, le=MAX_PAGE_SIZE, description="Số bản ghi tối đa trên mỗi trang"),
     cursor: Optional[str] = Query(default=None, description="Con trỏ thời gian ts_rtc (ISO-8601 hoặc Unix epoch)"),
+    from_time: Optional[str] = FROM_QUERY,
+    to_time: Optional[str] = TO_QUERY,
 ):
     """
-    Trả về lịch sử bản ghi đo của thiết bị theo phân trang con trỏ (Cursor-based Pagination).
+    Trả về lịch sử bản ghi đo của thiết bị theo phân trang con trỏ (Cursor-based Pagination),
+    có thể giới hạn trong khoảng thời gian [from, to].
     """
+    from_ts, to_ts = _parse_time_range(from_time, to_time)
+    cursor_ts = _parse_time_param("cursor", cursor)
     try:
-        records = get_device_telemetry(device_id=device_id, limit=limit, cursor_ts=cursor)
-        next_cursor = None
-        if len(records) == limit and records:
-            last_ts = records[-1].get("ts_rtc")
-            next_cursor = last_ts.isoformat() if hasattr(last_ts, "isoformat") else str(last_ts)
+        records, has_more = get_device_telemetry(
+            device_id=device_id, limit=limit, cursor_ts=cursor_ts, from_ts=from_ts, to_ts=to_ts
+        )
+        next_cursor = records[-1]["ts_rtc"].isoformat() if has_more else None
 
         return jsonable_encoder({
             "device_id": device_id,
@@ -163,11 +221,36 @@ def api_get_device_telemetry(
             "next_cursor": next_cursor,
             "items": records,
         })
-    except ValueError as val_err:
-        raise HTTPException(status_code=400, detail=str(val_err)) from val_err
     except Exception as exc:
         logger.error("Lỗi truy vấn lịch sử đo của thiết bị %s: %s", device_id, exc)
         raise HTTPException(status_code=500, detail="Không thể truy vấn lịch sử dữ liệu đo") from exc
+
+
+@app.get("/api/v1/devices/{device_id}/telemetry/export")
+def api_export_device_telemetry(
+    device_id: str,
+    from_time: Optional[str] = FROM_QUERY,
+    to_time: Optional[str] = TO_QUERY,
+):
+    """
+    Tải toàn bộ bản ghi trong khoảng [from, to] dưới dạng CSV, cũ nhất trước.
+    """
+    from_ts, to_ts = _parse_time_range(from_time, to_time)
+    try:
+        records = iter_device_telemetry(device_id, from_ts, to_ts)
+        # Đọc trước một dòng để lỗi CSDL trả về 500 thay vì một file CSV bị cụt.
+        first_rows = [record for record in [next(records, None)] if record is not None]
+    except Exception as exc:
+        logger.error("Lỗi xuất CSV của thiết bị %s: %s", device_id, exc)
+        raise HTTPException(status_code=500, detail="Không thể xuất dữ liệu đo") from exc
+
+    filename = export_filename(device_id, from_ts, to_ts)
+    return ExportResponse(
+        stream_csv(chain(first_rows, records)),
+        on_close=records.close,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/api/v1/devices/{device_id}/verify-chain")
