@@ -34,6 +34,22 @@ docker compose exec -e RUN_DB_TESTS=1 backend \
     sh -c "pip install -q -r requirements-dev.txt && python -m pytest"
 ```
 
+### Kết quả Sprint 3 (2026-12-24)
+
+| Cấp độ | Thành phần kiểm thử | Phương pháp | Kết quả |
+| :--- | :--- | :--- | :--- |
+| **Unit Test** | Gộp tin, thử lại, hàng đợi và cấu hình Telegram | `pytest`: HTTP 429, 401, 5xx, mất mạng; kiểm tra token không lọt vào thông báo lỗi | **Pass** |
+| **Unit Test** | Tham số `from`, `to`, `cursor` và file CSV | `pytest`: múi giờ, giá trị sai, chuỗi giả dạng công thức Excel, dựng lại Canonical String | **Pass** |
+| **Unit Test** | Thang đo biểu đồ, ngắt đường khi mất dữ liệu, gộp bản ghi | `vitest` | **Pass** |
+| **Integration Test** | SQL của `audit_logs`, lọc thời gian và phân trang | `pytest` trên TimescaleDB thật (`RUN_DB_TESTS=1`) | **Pass** |
+| **System Test** | Simulator → Mosquitto → Backend → Telegram giả lập | Cảnh báo trực tiếp, gói giả mạo, 40 vi phạm đẩy bù, `alert_code` giả, đổi trạng thái kết nối; máy chủ giả lập trả 429 ở lần gọi đầu | **Pass**: mỗi loại một tin, 40 vi phạm gộp thành một tin tóm tắt, tin trực tiếp tới sau khoảng 0,5 giây |
+| **System Test** | Web Dashboard | Chrome: phân trang, lọc, xuất CSV, màn hình 390px | **Pass** |
+| **System Test** | Tin nhắn tới điện thoại qua bot thật, độ trễ NFR-01 | Nhấn BTN3 trên mạch thật và bấm giờ | Chưa thực hiện, cần bot của nhóm |
+
+```bash
+docker compose run --rm --no-deps web npm test
+```
+
 > Test tích hợp tạo thiết bị `TEST-...` trong CSDL. Chỉ chạy trên CSDL phát triển.
 
 ---

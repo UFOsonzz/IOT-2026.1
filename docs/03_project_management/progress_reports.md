@@ -91,3 +91,32 @@ Cập nhật kết quả thực tế, sự cố kỹ thuật và kế hoạch th
 - **Tiến độ:** ✅ Hoàn thành PBI-05 đến PBI-09, nghiệm thu đạt yêu cầu trên cả ESP32 Classic và ESP32-S3.
 - **Kế hoạch Sprint 3:** Cảnh báo Telegram, ghi `audit_logs`, lọc theo thời gian (TV2); biểu đồ chuỗi thời gian, xuất CSV và bộ lọc lịch sử (TV3).
 - **Rủi ro còn lại:** RR-08 được giảm khi bật xác thực Mosquitto (PBI-16, Sprint 4).
+
+---
+
+## Sprint 3: Cảnh báo Telegram và báo cáo
+
+**Cập nhật:** 2026-12-24  
+**Mục tiêu:** Báo sự cố tới điện thoại người quản lý; cung cấp biểu đồ, bộ lọc và file báo cáo cho thanh tra GSP.
+
+### Kết quả đạt được
+
+| PBI | Hạng mục | Trạng thái | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| PBI-10 | Telegram Bot cảnh báo | 🔄 Chờ nghiệm thu | Gửi trên luồng riêng, gộp tin lặp, thử lại khi lỗi mạng; có lệnh kiểm tra cấu hình |
+| PBI-11 | Ghi nhật ký vào `audit_logs` | 🔄 Chờ nghiệm thu | Giả mạo, vi phạm ngưỡng, kết nối và ngắt kết nối |
+| PBI-12 | API lọc theo thời gian | 🔄 Chờ nghiệm thu | `from`, `to` kết hợp được với phân trang con trỏ |
+| PBI-13 | Biểu đồ chuỗi thời gian | 🔄 Chờ nghiệm thu | Ba đồ thị dùng chung trục thời gian, viết bằng SVG, không thêm thư viện |
+| PBI-14 | Xuất báo cáo CSV | 🔄 Chờ nghiệm thu | Backend xuất theo luồng; kiểm tra lại được chữ ký từ file |
+| PBI-15 | Phân trang và bộ lọc lịch sử | 🔄 Chờ nghiệm thu | Chọn thiết bị, khoảng thời gian, số dòng và trang |
+
+### Giới hạn đã biết
+
+- Biểu đồ chỉ vẽ các bản ghi của trang đang xem, tối đa 500 điểm (khoảng 83 phút với chu kỳ 10 giây).
+- Kênh `alert` không có chữ ký. Khi Broker còn cho kết nối ẩn danh, kẻ tấn công trong mạng có thể gửi cảnh báo giả cho một thiết bị có thật (RR-09).
+- Cảnh báo đang chờ gửi nằm trên RAM; Backend dừng đột ngột thì tin đó mất, nhưng bảng `alerts` và `audit_logs` vẫn đủ.
+
+### Việc còn lại để nghiệm thu
+
+- Cấu hình bot thật, chạy `python -m app.telegram_setup` và đo độ trễ từ lúc vượt ngưỡng tới khi điện thoại nhận tin (NFR-01, ≤ 10 giây).
+- Mở Pull Request, review chéo theo quy trình rồi chuyển PBI-10 đến PBI-15 sang ✅ Done.

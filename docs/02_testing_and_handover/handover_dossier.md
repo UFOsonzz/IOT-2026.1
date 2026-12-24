@@ -32,6 +32,8 @@
 4. **Đăng ký khóa thiết bị:** Làm một lần cho mỗi mạch, trước khi cấu hình WiFi. Xem README mục 5, bước 2.
 5. **Lấy thẻ MicroSD để đối chiếu:** Ngắt nguồn mạch rồi rút thẻ. File `gsp_buffer.csv` chứa mọi bản ghi phát sinh khi mất mạng, kể cả bản ghi đã đồng bộ. Không sửa hoặc xóa `gsp_sync.txt`.
 6. **Kiểm toán dữ liệu:** Nhấn nút "Kiểm toán chuỗi chữ ký GSP" trên Web Dashboard để đối soát tính toàn vẹn của chuỗi dữ liệu.
+7. **Nhận cảnh báo Telegram:** Cấu hình một lần theo README mục 6. Khi đổi người trực, thêm hoặc xóa thành viên trong nhóm Telegram, không cần sửa hệ thống.
+8. **Lập báo cáo thanh tra:** Chọn thiết bị và khoảng thời gian trên Web Dashboard, bấm "Lọc" rồi "Xuất CSV".
 
 ---
 
@@ -44,6 +46,7 @@
 | Mọi bản ghi đều `TAMPERED`, kể cả khi không bị can thiệp | Chưa đăng ký public key, hoặc Simulator và mạch thật dùng chung `device_id` nhưng khác khóa | Xem log Backend, đăng ký lại khóa của nguồn dữ liệu đang dùng |
 | OLED báo `SD: MISSING` | Thẻ lỏng, sai định dạng hoặc sai dây SPI | Kiểm tra thẻ FAT32 và dây nối; firmware tự gắn lại sau 15 giây |
 | Serial báo `[ECDSA ERROR]` | Khóa trong NVS bị hỏng hoặc NVS không ghi được | Chạy `pio run -t erase`, nạp lại firmware, cấu hình lại WiFi và đăng ký khóa mới bằng `--replace` |
+| Không nhận được tin Telegram | Chưa cấu hình, sai token, bot bị xóa khỏi nhóm hoặc đang trong thời gian gộp tin | Chạy `docker compose exec backend python -m app.telegram_setup` và xem `docker compose logs backend` |
 | Web báo `WS Reconnecting...` | Backend khởi động lại hoặc cổng 8000 bị chặn | Kiểm tra trạng thái container Backend qua lệnh `docker compose ps` |
 
 ---
@@ -57,9 +60,10 @@
 - [ ] 4b. Bật Flash Encryption và Secure Boot để chống đọc private key qua cổng USB (ghi eFuse, không thể hoàn tác).
 - [x] 5. Đánh số gói `seq_no` kết hợp timestamp `ts_rtc` chống Replay Attack.
 - [x] 6. Khóa cứng thao tác UPDATE và DELETE trên bảng `telemetry_logs` bằng Trigger CSDL.
-- [ ] 7. Ghi nhật ký kiểm toán vào bảng `audit_logs` (Kế hoạch Sprint 3).
+- [x] 7. Ghi nhật ký kiểm toán vào bảng `audit_logs`: giả mạo, vi phạm ngưỡng, kết nối và đăng ký khóa.
 - [x] 8. Giới hạn CORS chỉ cho phép các phương thức đọc trên REST API.
 - [x] 9. Giới hạn số lượng bản ghi tối đa mỗi truy vấn để chống DoS.
 - [ ] 10. Bật xác thực người dùng trên Mosquitto Broker và kích hoạt TLS.
+- [x] 10b. Token Telegram chỉ nằm trong `.env`, không ghi ra log hoặc Git.
 - [ ] 11. Đổi mật khẩu mặc định trong `.env` trước khi bàn giao thực tế.
 - [ ] 12. Thực hiện kiểm thử bàn giao chéo với nhóm khác.

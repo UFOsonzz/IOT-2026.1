@@ -49,12 +49,12 @@
 
 | ID | Hạng mục | Mô tả | Ưu tiên | Owner | Nhánh | Trạng thái |
 |:---|:---------|:------|:--------|:------|:------|:-----------|
-| PBI-10 | Telegram Bot cảnh báo | Gửi thông báo khẩn qua HTTPS khi vượt ngưỡng nhiệt hoặc phát hiện giả mạo | **Must** | TV2 | `feat/be-telegram-audit` | 📋 Planned |
-| PBI-11 | Ghi nhật ký vào audit_logs | Lưu sự kiện tampering, vi phạm ngưỡng và kết nối thiết bị vào bảng `audit_logs` | **Should** | TV2 | `feat/be-telegram-audit` | 📋 Planned |
-| PBI-12 | API lọc theo thời gian | Bổ sung query params `from` và `to` (ISO 8601) cho endpoint `/telemetry` | **Should** | TV2 | `feat/be-telegram-audit` | 📋 Planned |
-| PBI-13 | Biểu đồ chuỗi thời gian | Vẽ đồ thị biến thiên nhiệt độ, độ ẩm và điện áp pin theo thời gian thực | **Must** | TV3 | `feat/web-chart-export` | 📋 Planned |
-| PBI-14 | Xuất báo cáo CSV | Cho phép tải về file CSV dữ liệu đã lọc phục vụ thanh tra GSP | **Should** | TV3 | `feat/web-chart-export` | 📋 Planned |
-| PBI-15 | Phân trang và bộ lọc lịch sử | Bổ sung date picker, bộ chọn thiết bị và phân trang con trỏ trên giao diện | **Should** | TV3 | `feat/web-chart-export` | 📋 Planned |
+| PBI-10 | Telegram Bot cảnh báo | Gửi thông báo khẩn qua HTTPS khi vượt ngưỡng nhiệt hoặc phát hiện giả mạo | **Must** | TV2 | `feat/sprint3-telegram-report` | 🔄 In Progress |
+| PBI-11 | Ghi nhật ký vào audit_logs | Lưu sự kiện tampering, vi phạm ngưỡng và kết nối thiết bị vào bảng `audit_logs` | **Should** | TV2 | `feat/sprint3-telegram-report` | 🔄 In Progress |
+| PBI-12 | API lọc theo thời gian | Bổ sung query params `from` và `to` (ISO 8601) cho endpoint `/telemetry` | **Should** | TV2 | `feat/sprint3-telegram-report` | 🔄 In Progress |
+| PBI-13 | Biểu đồ chuỗi thời gian | Vẽ đồ thị biến thiên nhiệt độ, độ ẩm và điện áp pin theo thời gian thực | **Must** | TV3 | `feat/sprint3-telegram-report` | 🔄 In Progress |
+| PBI-14 | Xuất báo cáo CSV | Cho phép tải về file CSV dữ liệu đã lọc phục vụ thanh tra GSP | **Should** | TV3 | `feat/sprint3-telegram-report` | 🔄 In Progress |
+| PBI-15 | Phân trang và bộ lọc lịch sử | Bổ sung date picker, bộ chọn thiết bị và phân trang con trỏ trên giao diện | **Should** | TV3 | `feat/sprint3-telegram-report` | 🔄 In Progress |
 
 ### Sprint 4: Bảo mật hạ tầng và kiểm thử
 

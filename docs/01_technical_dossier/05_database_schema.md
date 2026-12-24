@@ -11,7 +11,7 @@ Hệ thống cơ sở dữ liệu TimescaleDB (PostgreSQL 16) tại `infra/db/in
 1. `devices`: Lưu định danh thiết bị, dải nhiệt GSP chuẩn, public key ECDSA và trạng thái kết nối.
 2. `telemetry_logs`: Lưu chuỗi thời gian dữ liệu đo, mã băm SHA-256 và chữ ký ECDSA. Bảng append-only, khóa cứng lệnh `UPDATE` và `DELETE` bằng trigger `trg_immutable_telemetry` (mã lỗi SQLSTATE `42501`).
 3. `alerts`: Lưu sự cố vượt ngưỡng nhiệt GSP và trạng thái xử lý.
-4. `audit_logs`: Lưu vết kiểm toán, phát hiện dữ liệu giả mạo và lịch sử kiểm tra chuỗi chữ ký.
+4. `audit_logs`: Lưu vết kiểm toán, phát hiện dữ liệu giả mạo, vi phạm ngưỡng và lịch sử kết nối của thiết bị.
 
 > Tách bảng append-only `telemetry_logs` độc lập giúp bảo vệ tính toàn vẹn của dữ liệu đo, đồng thời vẫn cho phép cập nhật trạng thái hoạt động ở các bảng nghiệp vụ khác.
 
@@ -59,7 +59,7 @@ Hệ thống cơ sở dữ liệu TimescaleDB (PostgreSQL 16) tại `infra/db/in
 | `alert_code` | `SMALLINT` | `NOT NULL` | 1: Vượt ngưỡng trên > 8.00°C; 2: Dưới ngưỡng sàn < 2.00°C. |
 | `severity` | `VARCHAR(20)` | `DEFAULT 'CRITICAL'` | Mức độ cảnh báo (`WARNING`, `CRITICAL`). |
 | `temp_c`, `hum_pct` | `NUMERIC(5,2)` | `NOT NULL` | Giá trị nhiệt độ và độ ẩm lúc kích hoạt cảnh báo. |
-| `message` | `TEXT` | `NOT NULL` | Nội dung mô tả gửi cho người vận hành và Telegram Bot. |
+| `message` | `TEXT` | `NOT NULL` | Nội dung mô tả hiển thị cho người vận hành trên Web Dashboard. |
 | `ts_rtc` | `TIMESTAMPTZ` | `NOT NULL` | Timestamp UTC gốc tại thời điểm phát hiện vượt ngưỡng. |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm ghi nhận cảnh báo vào CSDL. |
 | `is_resolved` | `BOOLEAN` | `DEFAULT FALSE` | Trạng thái xử lý (FALSE: Chưa xử lý; TRUE: Đã xong). |
@@ -70,12 +70,27 @@ Hệ thống cơ sở dữ liệu TimescaleDB (PostgreSQL 16) tại `infra/db/in
 | Trường | Kiểu dữ liệu | Ràng buộc | Nghiệp vụ |
 | :--- | :--- | :--- | :--- |
 | `audit_id` | `BIGSERIAL` | `PRIMARY KEY` | Định danh sự kiện kiểm toán tự tăng. |
-| `event_type` | `VARCHAR(50)` | `NOT NULL` | Loại sự kiện (`SYSTEM_INIT`, `DEVICE_KEY_REGISTERED`, `TAMPER_DETECTED`, `CHAIN_VERIFIED`). |
-| `actor` | `VARCHAR(64)` | `DEFAULT 'SYSTEM'` | Nguồn thực hiện (`DB_INIT_SCRIPT`, `REGISTER_KEY_CLI`, `MQTT_WORKER`, `INSPECTOR_API`). |
+| `event_type` | `VARCHAR(50)` | `NOT NULL` | Loại sự kiện, xem bảng bên dưới. |
+| `actor` | `VARCHAR(64)` | `DEFAULT 'SYSTEM'` | Nguồn thực hiện (`DB_INIT_SCRIPT`, `REGISTER_KEY_CLI`, `MQTT_WORKER`). |
 | `device_id` | `VARCHAR(32)` | `NULL` | Thiết bị liên quan đến sự kiện (nếu có). |
 | `description` | `TEXT` | `NOT NULL` | Mô tả chi tiết sự kiện phục vụ thanh tra GSP. |
 | `metadata` | `JSONB` | `NULL` | Dữ liệu ngữ cảnh bổ sung (mã băm đối chiếu, gói tin bị sửa). |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Dấu thời gian ghi nhận sự kiện. |
+
+| `event_type` | Khi nào được ghi | `metadata` |
+| :--- | :--- | :--- |
+| `SYSTEM_INIT` | Khởi tạo CSDL | Không có |
+| `DEVICE_KEY_REGISTERED` | Đăng ký hoặc thay public key | Khóa cũ và khóa mới |
+| `THRESHOLD_VIOLATION` | Mỗi cảnh báo mới trong bảng `alerts`, cùng transaction | `alert_id`, `seq_no`, số đo, `ts_rtc` |
+| `TAMPER_DETECTED` | Gói tin sai mã băm hoặc sai chữ ký; bản tin QoS 1 giao lặp không ghi lại | `reason`, số đo nhận được, mã băm nhận và mã băm tính lại |
+| `DEVICE_ONLINE`, `DEVICE_OFFLINE` | Trạng thái khác với sự kiện kết nối gần nhất | `state` |
+
+Xem 20 sự kiện mới nhất:
+
+```bash
+docker compose exec timescaledb psql -U gsp_user -d gsp_coldchain \
+    -c "SELECT created_at, event_type, device_id, description FROM audit_logs ORDER BY audit_id DESC LIMIT 20;"
+```
 
 ---
 
