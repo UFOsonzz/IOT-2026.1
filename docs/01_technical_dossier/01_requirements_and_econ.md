@@ -21,7 +21,7 @@ Phụ trách: TV4
 | **FR-01** | Thu thập vi khí hậu | Đọc nhiệt độ, độ ẩm từ SHT30/SHT40 và điện áp pin theo chu kỳ. | Đã hoàn thành trên mạch thật |
 | **FR-02** | Lưu đệm offline | Khi mất mạng, lưu bản ghi vào thẻ MicroSD kèm timestamp UTC từ RTC DS3231. | Đã hoàn thành trên mạch thật |
 | **FR-03** | Tự động đồng bộ | Khi có mạng, đẩy bù dữ liệu từ thẻ nhớ lên topic `gsp/v1/+/sync`, tự khử trùng lặp tại CSDL. | Đã hoàn thành trên mạch thật |
-| **FR-04** | Cảnh báo đa kênh | Kích hoạt Relay bật còi và đèn tại chỗ (≤ 3s), đẩy cảnh báo lên Web Dashboard và Telegram Bot khi vượt ngưỡng. | Đã có Relay và WebSocket |
+| **FR-04** | Cảnh báo đa kênh | Kích hoạt Relay bật còi và đèn tại chỗ (≤ 3s), đẩy cảnh báo lên Web Dashboard và Telegram Bot khi vượt ngưỡng. | Đã có Relay, WebSocket và Telegram; chờ nghiệm thu Telegram trên mạch thật |
 | **FR-05** | Toàn vẹn dữ liệu | Vi điều khiển băm SHA-256 và ký ECDSA từng gói tin; CSDL append-only chặn lệnh `UPDATE` và `DELETE`. | Đã ký và xác thực ECDSA thật |
 
 ---

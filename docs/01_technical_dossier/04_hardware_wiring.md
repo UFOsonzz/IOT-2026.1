@@ -32,7 +32,7 @@
 | **Nút bấm BTN1** | Chân tín hiệu | **GPIO32** | **GPIO4** | Đổi trang OLED; chân kia nối GND |
 | **Nút bấm BTN2** | Chân tín hiệu | **GPIO33** | **GPIO5** | Tắt còi báo; chân kia nối GND |
 | **Nút bấm BTN3** | Chân tín hiệu | **GPIO25** | **GPIO15** | Giả lập quá nhiệt 9.5°C; chân kia nối GND |
-| **Nút BOOT** | Tích hợp | **GPIO0** | **GPIO0** | Giữ 5 giây để reset cấu hình WiFi |
+| **Nút BOOT** | Tích hợp | **GPIO0** | **GPIO0** | Nhấn ngắn (dưới 1 giây) để ngắt hoặc nối lại WiFi; giữ 5 giây để reset cấu hình WiFi |
 | **Relay / Còi báo** | IN / Anode | **GPIO26** | **GPIO7** | Mức HIGH kích hoạt còi/đèn |
 | **Đo điện áp pin** | Cầu phân áp | **GPIO34** | **GPIO1** | Cầu phân áp 2 trở 100kΩ, tụ 100nF |
 | **Module MicroSD (SPI)** | VCC | 5V hoặc 3V3 | 5V hoặc 3V3 | Theo module: loại có IC ổn áp dùng 5V, loại không có dùng 3V3 |
@@ -94,4 +94,4 @@ Bật cờ `GSP_BATTERY_CONNECTED=1` trong `firmware/platformio.ini` khi kết n
 
 - Định dạng thẻ **FAT32**, dây nối SPI ngắn hơn 15 cm. Dữ liệu ghi vào file `/gsp_buffer.csv`.
 - Firmware không xóa bản ghi trên thẻ để đối chiếu với CSDL. Khi mất mạng liên tục, chu kỳ 10 giây/bản ghi tạo khoảng 2.6 MB/ngày.
-- Thiếu thẻ hoặc rút thẻ khi đang chạy: firmware thử gắn lại mỗi 15 giây, trong lúc đó giữ tối đa 32 bản ghi trên RAM.
+- Thiếu thẻ hoặc rút thẻ khi đang chạy: firmware thử gắn lại mỗi 15 giây, trong lúc đó giữ tối đa 180 bản ghi (30 phút) trên RAM. Các bản ghi này mất nếu mất điện.

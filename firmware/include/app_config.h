@@ -17,7 +17,7 @@
 #define PIN_BTN_ACK         5   // Nút ACK / Mute cảnh báo
 #define PIN_BTN_TEST        15  // Nút TEST giả lập 9.5°C
 #define PIN_STATUS_LED      2   // LED trạng thái hệ thống
-#define PIN_WIFI_RESET_BTN  0   // Nút BOOT giữ 5s reset cấu hình Wi-Fi
+#define PIN_WIFI_RESET_BTN  0   // Nút BOOT: nhấn ngắn ngắt/nối Wi-Fi, giữ 5s reset cấu hình Wi-Fi
 #define PIN_SD_CS           10  // MicroSD qua FSPI (bus SPI riêng, không chung với Flash)
 #define PIN_SD_MOSI         11
 #define PIN_SD_SCK          12
@@ -58,8 +58,10 @@ constexpr uint32_t MQTT_ACK_TIMEOUT_MS    = 3000;
 constexpr uint8_t  MQTT_QOS_AT_LEAST_ONCE = 1;
 constexpr uint16_t UDP_DISCOVERY_PORT     = 8888;
 constexpr uint32_t WIFI_RESET_HOLD_MS     = 5000;
+constexpr uint32_t WIFI_TOGGLE_PRESS_MAX_MS = 1000; // Nhấn BOOT ngắn hơn mức này: ngắt/nối Wi-Fi
+constexpr uint32_t STATUS_TICK_MS         = 20;   // Chu kỳ quét nút BOOT và cập nhật LED
 constexpr uint32_t MQTT_RECONNECT_MS      = 3000;
-constexpr uint8_t  TELEMETRY_QUEUE_LEN    = 32;
+constexpr uint8_t  TELEMETRY_QUEUE_LEN    = 180;  // 30 phút khi mất mạng và rút thẻ; 264 byte RAM/bản ghi
 
 // ============================================================================
 // CHỌN LOẠI CẢM BIẾN NHIỆT ẨM

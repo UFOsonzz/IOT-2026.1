@@ -44,6 +44,9 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://gsp_user:gsp_pass@timescaledb:5432/gsp_coldchain}
       MQTT_BROKER_HOST: ${MQTT_BROKER_HOST:-mosquitto}
       MQTT_BROKER_PORT: ${MQTT_BROKER_PORT:-1883}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_COOLDOWN_SECONDS: ${TELEGRAM_COOLDOWN_SECONDS:-300}
       TZ: UTC
       WATCHFILES_FORCE_POLLING: "true" # Giúp macOS nhận diện thay đổi file Python trong Docker ngay lập tức
     ports:

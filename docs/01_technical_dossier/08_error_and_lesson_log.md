@@ -35,3 +35,13 @@ Ghi nhận các sự cố kỹ thuật thực tế và giải pháp xử lý the
 | **ERR-11** | Backend chấp nhận gói tin giả nếu kẻ tấn công tính lại SHA-256 | Hàm xác thực dummy chấp nhận mọi chuỗi dài từ 64 ký tự | Xác thực ECDSA thật bằng public key trong bảng `devices` | Mã băm chỉ phát hiện lỗi truyền, chữ ký mới chứng minh nguồn gốc |
 | **ERR-12** | Bản ghi hợp lệ bị thay bằng bản lỗi khi mất điện lúc đang ghi thẻ | Dòng CSV bị cắt giữa chữ ký vẫn đọc được, gửi lên trước và chiếm khóa chính của bản ghi nguyên vẹn | Kiểm tra độ dài chữ ký theo cấu trúc DER, bỏ qua dòng bị cắt; test cắt dòng tại từng byte | Test mất điện phải thử mọi vị trí cắt, không chỉ một vị trí |
 | **ERR-13** | Thẻ đầy hoặc có sector hỏng làm việc đẩy bù lặp lại hoặc đứng yên | Lỗi ghi offset dẫn tới gắn lại thẻ và đọc offset cũ; lỗi đọc luôn dừng tại cùng một vị trí | Giữ offset trên RAM khi không ghi được; bỏ qua vùng hỏng sau 3 lần đọc lại | Tách lỗi ghi khỏi lỗi đọc: thẻ không ghi được vẫn còn dữ liệu cần gửi |
+
+---
+
+## 4. Giai đoạn cảnh báo Telegram và báo cáo (Sprint 3)
+
+| Mã lỗi | Hiện tượng | Nguyên nhân | Cách khắc phục | Bài học |
+| :--- | :--- | :--- | :--- | :--- |
+| **ERR-14** | Kết nối CSDL tăng dần khi người dùng bỏ dở việc tải CSV | Generator đọc CSDL không được đóng ngay khi trình duyệt ngắt kết nối | `ExportResponse` luôn đóng con trỏ CSDL khi kết thúc; thêm test ngắt giữa chừng | Tài nguyên mở trong luồng streaming phải được đóng tường minh |
+| **ERR-15** | Đẩy bù nhiều đợt quá nhiệt nhưng Telegram chỉ báo đợt đầu | Cooldown tính theo thời điểm nhận, trong khi dữ liệu tồn đến trong vài giây | Gộp vi phạm gửi trễ thành một tin tóm tắt có nhiệt độ thấp nhất và cao nhất | Phân biệt thời điểm đo với thời điểm nhận khi xử lý dữ liệu đẩy bù |
+| **ERR-16** | Mất cảnh báo khi Internet gián đoạn vài chục giây | Chỉ thử lại 3 lần, mà bản tin MQTT đã được xác nhận nên không đến lại | Thử lại tới 1 giờ, khoảng chờ tăng dần | Bên đã xác nhận bản tin phải tự chịu trách nhiệm giao tới đích |

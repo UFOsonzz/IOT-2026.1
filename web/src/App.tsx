@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Thermometer,
   Droplets,
@@ -12,222 +12,151 @@ import {
   Database,
   CheckCircle2,
   XCircle,
-  HardDriveDownload,
   Lock,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import {
+import type {
   Device,
+  RealtimeAlertPayload,
+  RealtimeEvent,
+  RealtimeTelemetryPayload,
   TelemetryRecord,
   VerifyChainSummary,
-  RealtimeEvent,
-  RealtimeAlertPayload,
 } from "./types";
+import { HistoryFilters } from "./components/HistoryFilters";
+import { TelemetryCharts } from "./components/TelemetryCharts";
+import { TelemetryTable } from "./components/TelemetryTable";
+import { useHistory } from "./hooks/useHistory";
+import { useRealtime } from "./hooks/useRealtime";
+import { fetchDevices, fetchTelemetry, fetchVerifyChain } from "./lib/api";
+import { mergeRecords } from "./lib/telemetry";
+import { epochMillis, formatTimestamp, recordMillis } from "./lib/time";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
-const WS_URL =
-  import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws/realtime";
 const DEFAULT_DEVICE_ID = "GSP-TRUCK-01";
-const MAX_TABLE_ROWS = 50;
+const DEFAULT_PAGE_SIZE = 100;
+const PAGER_BUTTON =
+  "flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 " +
+  "text-slate-200 font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default";
 
-function epochMillis(ts: string | number | null | undefined): number {
-  if (ts === null || ts === undefined) return 0;
-  return typeof ts === "number" ? ts * 1000 : Date.parse(ts) || 0;
-}
-
-function formatUtcTimestamp(ts: string | number | null | undefined): string {
-  if (ts === null || ts === undefined) return "—";
-  const dateObj =
-    typeof ts === "number" ? new Date(ts * 1000) : new Date(String(ts));
-  if (Number.isNaN(dateObj.getTime())) return String(ts);
-  return dateObj.toLocaleString("vi-VN", {
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
-function shortenHash(hash: string): string {
-  if (!hash || hash.length < 16) return hash || "—";
-  return `${hash.slice(0, 10)}...${hash.slice(-8)}`;
+function withLatestReading(device: Device, record: RealtimeTelemetryPayload): Device {
+  if (device.device_id !== record.device_id || recordMillis(record) <= epochMillis(device.latest_ts_rtc)) {
+    return device;
+  }
+  return {
+    ...device,
+    is_online: true,
+    last_seen_at: record.ts_iso,
+    latest_seq_no: record.seq_no,
+    latest_ts_rtc: record.ts_iso,
+    temp_c: record.temp_c,
+    hum_pct: record.hum_pct,
+    bat_v: record.bat_v,
+    alert_code: record.alert_code,
+    is_backfill: record.is_backfill,
+    sig_verified: record.sig_verified,
+  };
 }
 
 export default function App() {
   const [devices, setDevices] = useState<Device[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] =
-    useState<string>(() => new URLSearchParams(window.location.search).get("device") || DEFAULT_DEVICE_ID);
-  const [telemetryList, setTelemetryList] = useState<TelemetryRecord[]>([]);
-  const [verifySummary, setVerifySummary] =
-    useState<VerifyChainSummary | null>(null);
-  const [verifying, setVerifying] = useState<boolean>(false);
-  const [wsConnected, setWsConnected] = useState<boolean>(false);
-  const [latestAlert, setLatestAlert] = useState<RealtimeAlertPayload | null>(
-    null
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
+    () => new URLSearchParams(window.location.search).get("device") || DEFAULT_DEVICE_ID
   );
-  const [loadingInitial, setLoadingInitial] = useState<boolean>(true);
-  const wsRef = useRef<WebSocket | null>(null);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [liveRecords, setLiveRecords] = useState<TelemetryRecord[]>([]);
+  const [loadingLive, setLoadingLive] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [verifySummary, setVerifySummary] = useState<VerifyChainSummary | null>(null);
+  const [verifying, setVerifying] = useState<boolean>(false);
+  const [latestAlert, setLatestAlert] = useState<RealtimeAlertPayload | null>(null);
+  const history = useHistory(selectedDeviceId, pageSize);
+  const loadRef = useRef<AbortController | null>(null);
 
-  const fetchInitialData = useCallback(async (deviceId: string) => {
-    setLoadingInitial(true);
+  const loadLive = useCallback(async () => {
+    loadRef.current?.abort();
+    const controller = new AbortController();
+    loadRef.current = controller;
+    setLoadingLive(true);
     try {
-      const [devRes, telRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/v1/devices`),
-        fetch(
-          `${API_BASE_URL}/api/v1/devices/${encodeURIComponent(
-            deviceId
-          )}/telemetry?limit=20`
-        ),
+      const [deviceList, page] = await Promise.all([
+        fetchDevices(),
+        fetchTelemetry(selectedDeviceId, { limit: pageSize, signal: controller.signal }),
       ]);
-
-      if (devRes.ok) {
-        const devJson = await devRes.json();
-        setDevices(devJson.items || []);
-      }
-
-      if (telRes.ok) {
-        const telJson = await telRes.json();
-        setTelemetryList(telJson.items || []);
-      }
+      if (controller.signal.aborted) return;
+      setDevices(deviceList);
+      // Gộp thay vì ghi đè: bản ghi có thể đã đến qua WebSocket trong lúc chờ API.
+      setLiveRecords((prev) => mergeRecords(page.items, prev, pageSize));
+      setLoadError(null);
     } catch (err) {
-      console.error("Lỗi tải dữ liệu khởi tạo:", err);
+      if (!controller.signal.aborted) setLoadError((err as Error).message);
     } finally {
-      setLoadingInitial(false);
+      if (!controller.signal.aborted) setLoadingLive(false);
     }
-  }, []);
+  }, [selectedDeviceId, pageSize]);
+
+  useEffect(() => {
+    loadLive();
+    return () => loadRef.current?.abort();
+  }, [loadLive]);
+
+  const handleRealtimeEvent = (payload: RealtimeEvent) => {
+    if (payload.event === "telemetry" || payload.event === "sync") {
+      if (!payload.inserted) return;
+      const record = payload.data;
+      setDevices((prev) => prev.map((device) => withLatestReading(device, record)));
+      if (record.device_id === selectedDeviceId) {
+        setLiveRecords((prev) => mergeRecords([{ ...record, ts_rtc: record.ts_iso }], prev, pageSize));
+      }
+    } else if (payload.event === "status") {
+      const { device_id, is_online, updated_at } = payload.data;
+      setDevices((prev) =>
+        prev.map((device) =>
+          device.device_id === device_id ? { ...device, is_online, last_seen_at: updated_at } : device
+        )
+      );
+    } else if (payload.event === "alert") {
+      setLatestAlert(payload.data);
+    }
+  };
+  const wsConnected = useRealtime({ onEvent: handleRealtimeEvent, onReconnect: loadLive });
+
+  const handleDeviceChange = (deviceId: string) => {
+    setSelectedDeviceId(deviceId);
+    setLiveRecords([]);
+    setVerifySummary(null);
+    history.applyRange(history.range);
+    window.history.replaceState(null, "", `?device=${encodeURIComponent(deviceId)}`);
+  };
 
   const handleVerifyChain = async () => {
     setVerifying(true);
     try {
-      const res = await fetch(
-        `${API_BASE_URL}/api/v1/devices/${encodeURIComponent(
-          selectedDeviceId
-        )}/verify-chain`
-      );
-      if (res.ok) {
-        const summary: VerifyChainSummary = await res.json();
-        setVerifySummary(summary);
-      }
+      setVerifySummary(await fetchVerifyChain(selectedDeviceId));
+      setLoadError(null);
     } catch (err) {
-      console.error("Lỗi kiểm toán chuỗi chữ ký GSP:", err);
+      setLoadError((err as Error).message);
     } finally {
       setVerifying(false);
     }
   };
 
-  useEffect(() => {
-    fetchInitialData(selectedDeviceId);
-  }, [selectedDeviceId, fetchInitialData]);
+  // Trang lịch sử đầu tiên chưa tải xong: giữ dữ liệu trực tiếp (làm mờ) thay vì chớp bảng rỗng.
+  const awaitingFirstPage = !history.isLive && !history.page && !history.error;
+  const records =
+    history.isLive || awaitingFirstPage ? liveRecords : history.page?.items ?? [];
+  const loading = history.isLive ? loadingLive : history.loading || awaitingFirstPage;
+  const lastLiveRecord = liveRecords[liveRecords.length - 1];
+  const olderCursor = history.isLive
+    ? liveRecords.length === pageSize
+      ? String(lastLiveRecord.ts_rtc)
+      : null
+    : history.page?.next_cursor ?? null;
 
-  useEffect(() => {
-    let reconnectTimer: number | undefined;
-    let pingInterval: number | undefined;
+  const activeDevice: Device | undefined = devices.find((d) => d.device_id === selectedDeviceId);
 
-    const connectWebSocket = () => {
-      const ws = new WebSocket(WS_URL);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        setWsConnected(true);
-        pingInterval = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send("ping");
-          }
-        }, 20000);
-      };
-
-      ws.onmessage = (msgEvent) => {
-        try {
-          const payload: RealtimeEvent = JSON.parse(msgEvent.data);
-
-          if (payload.event === "telemetry" || payload.event === "sync") {
-            if (!payload.inserted) return;
-            const record = payload.data;
-
-            setDevices((prevDevices) =>
-              prevDevices.map((dev) =>
-                dev.device_id === record.device_id &&
-                epochMillis(record.ts_iso || record.ts_rtc) > epochMillis(dev.latest_ts_rtc)
-                  ? {
-                      ...dev,
-                      is_online: true,
-                      last_seen_at: record.ts_iso,
-                      latest_seq_no: record.seq_no,
-                      latest_ts_rtc: record.ts_iso,
-                      temp_c: record.temp_c,
-                      hum_pct: record.hum_pct,
-                      bat_v: record.bat_v,
-                      alert_code: record.alert_code,
-                      is_backfill: record.is_backfill,
-                      sig_verified: record.sig_verified,
-                    }
-                  : dev
-              )
-            );
-
-            if (record.device_id === selectedDeviceId) {
-              setTelemetryList((prev) => {
-                const deduplicated = prev.filter(
-                  (item) => epochMillis(item.ts_iso || item.ts_rtc) !== epochMillis(record.ts_iso || record.ts_rtc)
-                );
-                return [
-                  {
-                    ...record,
-                    ts_rtc: record.ts_iso || record.ts_rtc,
-                  },
-                  ...deduplicated,
-                ].sort((a, b) => epochMillis(b.ts_iso || b.ts_rtc) - epochMillis(a.ts_iso || a.ts_rtc))
-                  .slice(0, MAX_TABLE_ROWS);
-              });
-            }
-          } else if (payload.event === "status") {
-            const st = payload.data;
-            setDevices((prevDevices) =>
-              prevDevices.map((dev) =>
-                dev.device_id === st.device_id
-                  ? {
-                      ...dev,
-                      is_online: st.is_online,
-                      last_seen_at: st.updated_at,
-                    }
-                  : dev
-              )
-            );
-          } else if (payload.event === "alert") {
-            setLatestAlert(payload.data);
-          }
-        } catch (err) {
-          console.error("Lỗi phân tích gói tin WebSocket:", err);
-        }
-      };
-
-      ws.onclose = () => {
-        setWsConnected(false);
-        if (pingInterval) window.clearInterval(pingInterval);
-        reconnectTimer = window.setTimeout(connectWebSocket, 3000);
-      };
-
-      ws.onerror = () => {
-        ws.close();
-      };
-    };
-
-    connectWebSocket();
-
-    return () => {
-      if (reconnectTimer) window.clearTimeout(reconnectTimer);
-      if (pingInterval) window.clearInterval(pingInterval);
-      if (wsRef.current) wsRef.current.close();
-    };
-  }, [selectedDeviceId]);
-
-  const activeDevice: Device | undefined =
-    devices.find((d) => d.device_id === selectedDeviceId) || devices[0];
-
-  const latestRow: TelemetryRecord | undefined = telemetryList[0];
+  // Thẻ chỉ số luôn theo dữ liệu trực tiếp, kể cả khi bảng đang xem lịch sử.
+  const latestRow: TelemetryRecord | undefined = liveRecords[0];
 
   const currentTemp =
     latestRow?.temp_c ?? activeDevice?.temp_c ?? null;
@@ -261,7 +190,7 @@ export default function App() {
             GSP Cold-Chain IoT Monitor
           </h1>
           <p className="text-slate-400 text-sm mt-0.5">
-            Thiết bị: {activeDevice?.device_name || "Xe tải Vaccine 29H-123.45"}{" "}
+            Thiết bị: {activeDevice?.device_name || "—"}{" "}
             ({selectedDeviceId}) • Ngưỡng chuẩn: +{minTempLimit.toFixed(1)}°C
             đến +{maxTempLimit.toFixed(1)}°C
           </p>
@@ -315,7 +244,7 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => fetchInitialData(selectedDeviceId)}
+            onClick={loadLive}
             className="p-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 transition cursor-pointer"
             title="Làm mới dữ liệu"
           >
@@ -325,6 +254,12 @@ export default function App() {
       </header>
 
       <main className="max-w-7xl mx-auto mt-6 space-y-6">
+        {loadError && (
+          <p role="alert" className="rounded-xl border border-rose-700 bg-rose-950/50 px-4 py-3 text-sm text-rose-200">
+            {loadError}
+          </p>
+        )}
+
         {/* Banner cảnh báo khẩn cấp nếu vượt ngưỡng */}
         {(isTempViolation || latestAlert) && (
           <div className="bg-red-950/90 border-2 border-red-500 rounded-xl p-4 flex items-center justify-between animate-pulse">
@@ -333,13 +268,13 @@ export default function App() {
               <div>
                 <h2 className="text-red-200 font-bold text-sm md:text-base">
                   CẢNH BÁO VI PHẠM NGƯỠNG VI KHÍ HẬU GSP (ALERT CODE:{" "}
-                  {currentAlertCode})
+                  {latestAlert?.alert_code ?? currentAlertCode})
                 </h2>
                 <p className="text-red-300 text-xs md:text-sm">
                   {latestAlert
-                    ? `${latestAlert.message} (Nhiệt độ: ${latestAlert.temp_c.toFixed(
+                    ? `${latestAlert.device_id}: ${latestAlert.message} (Nhiệt độ: ${latestAlert.temp_c.toFixed(
                         2
-                      )}°C lúc ${formatUtcTimestamp(latestAlert.ts_iso)})`
+                      )}°C lúc ${formatTimestamp(latestAlert.ts_iso)})`
                     : `Nhiệt độ hiện tại (${currentTemp?.toFixed(
                         2
                       )}°C) nằm ngoài dải bảo quản an toàn [+${minTempLimit.toFixed(
@@ -517,8 +452,8 @@ export default function App() {
                   </h3>
                   <p className="text-xs text-slate-300 mt-1">
                     Thiết bị <strong>{verifySummary.device_id}</strong> • Từ:{" "}
-                    {formatUtcTimestamp(verifySummary.first_record_at)} đến{" "}
-                    {formatUtcTimestamp(verifySummary.last_record_at)}
+                    {formatTimestamp(verifySummary.first_record_at)} đến{" "}
+                    {formatTimestamp(verifySummary.last_record_at)}
                   </p>
                 </div>
               </div>
@@ -553,7 +488,27 @@ export default function App() {
           </section>
         )}
 
-        {/* Bảng Lịch sử Bản ghi Bất biến (Tối đa 50 dòng mới nhất) */}
+        <HistoryFilters
+          devices={devices}
+          deviceId={selectedDeviceId}
+          range={history.range}
+          isLive={history.isLive}
+          pageSize={pageSize}
+          onDeviceChange={handleDeviceChange}
+          onApply={history.applyRange}
+          onLive={history.goLive}
+          onPageSizeChange={(size) => {
+            // Con trỏ trang cũ không còn khớp với cỡ trang mới.
+            history.applyRange(history.range);
+            setPageSize(size);
+          }}
+        />
+
+        <div className={`transition-opacity ${loading ? "opacity-60" : ""}`}>
+          <TelemetryCharts records={records} tempMin={minTempLimit} tempMax={maxTempLimit} />
+        </div>
+
+        {/* Bảng Lịch sử Bản ghi Bất biến */}
         <section className="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -563,122 +518,49 @@ export default function App() {
               </h2>
             </div>
             <span className="text-xs text-slate-400">
-              Hiển thị {telemetryList.length}/{MAX_TABLE_ROWS} bản ghi gần nhất •
-              UPDATE và DELETE bị khóa
+              {history.isLive ? "Trực tiếp" : "Lịch sử"} • {records.length} bản ghi • UPDATE và DELETE bị khóa
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs md:text-sm">
-              <thead>
-                <tr className="bg-slate-950/70 text-slate-400 border-b border-slate-800 uppercase text-[11px] tracking-wider">
-                  <th className="py-3 px-4">Seq No</th>
-                  <th className="py-3 px-4">Thời gian</th>
-                  <th className="py-3 px-4">Kênh truyền</th>
-                  <th className="py-3 px-4">Nhiệt độ</th>
-                  <th className="py-3 px-4">Độ ẩm</th>
-                  <th className="py-3 px-4">Pin 18650</th>
-                  <th className="py-3 px-4">Mã băm SHA-256</th>
-                  <th className="py-3 px-4">Xác thực ECDSA</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80">
-                {loadingInitial && telemetryList.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={8}
-                      className="py-10 text-center text-slate-400"
-                    >
-                      Đang tải dữ liệu từ TimescaleDB...
-                    </td>
-                  </tr>
-                ) : telemetryList.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={8}
-                      className="py-10 text-center text-slate-400"
-                    >
-                      Chưa có bản ghi nào. Hãy chạy Dummy Simulator hoặc bật mạch
-                      ESP32-S3 để đẩy dữ liệu!
-                    </td>
-                  </tr>
-                ) : (
-                  telemetryList.map((row) => {
-                    const rowTempViolation =
-                      row.temp_c > maxTempLimit ||
-                      row.temp_c < minTempLimit ||
-                      row.alert_code > 0;
+          {history.error && (
+            <p role="alert" className="px-5 py-3 text-sm text-rose-300 bg-rose-950/40">
+              {history.error}
+            </p>
+          )}
+          <TelemetryTable
+            records={records}
+            loading={loading}
+            tempMin={minTempLimit}
+            tempMax={maxTempLimit}
+            emptyText={
+              history.isLive
+                ? "Chưa có bản ghi nào. Hãy chạy Dummy Simulator hoặc bật mạch ESP32-S3 để đẩy dữ liệu!"
+                : "Không có bản ghi trong khoảng thời gian đã chọn."
+            }
+          />
 
-                    return (
-                      <tr
-                        key={`${row.device_id}-${row.seq_no}-${row.ts_rtc}`}
-                        className={`hover:bg-slate-800/50 transition ${
-                          !row.sig_verified
-                            ? "bg-rose-950/30"
-                            : rowTempViolation
-                            ? "bg-red-950/20"
-                            : ""
-                        }`}
-                      >
-                        <td className="py-3 px-4 font-mono font-semibold text-cyan-300">
-                          #{row.seq_no}
-                        </td>
-                        <td className="py-3 px-4 text-slate-200 whitespace-nowrap">
-                          {formatUtcTimestamp(row.ts_iso || row.ts_rtc)}
-                        </td>
-                        <td className="py-3 px-4">
-                          {row.is_backfill ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-600/40">
-                              <HardDriveDownload className="w-3 h-3" />
-                              AUTO-SYNC (SD)
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-600/30">
-                              REALTIME
-                            </span>
-                          )}
-                        </td>
-                        <td
-                          className={`py-3 px-4 font-bold ${
-                            rowTempViolation
-                              ? "text-red-400"
-                              : "text-emerald-300"
-                          }`}
-                        >
-                          {Number(row.temp_c).toFixed(2)}°C
-                        </td>
-                        <td className="py-3 px-4 text-sky-300">
-                          {Number(row.hum_pct).toFixed(2)}%
-                        </td>
-                        <td className="py-3 px-4 text-slate-300">
-                          {row.bat_v > 0 ? `${Number(row.bat_v).toFixed(2)}V` : "—"}
-                        </td>
-                        <td
-                          className="py-3 px-4 font-mono text-xs text-slate-400"
-                          title={row.sha256_hash}
-                        >
-                          {shortenHash(row.sha256_hash)}
-                        </td>
-                        <td className="py-3 px-4">
-                          {row.sig_verified ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              Verified
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-600/30 text-rose-200 border border-rose-500 animate-pulse">
-                              <XCircle className="w-3.5 h-3.5" />
-                              TAMPERED
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          <nav
+            aria-label="Phân trang"
+            className="px-5 py-3 border-t border-slate-800 flex items-center justify-end gap-3 text-xs text-slate-400"
+          >
+            <span>Trang {history.pageNumber}</span>
+            <button
+              onClick={history.goNewer}
+              disabled={history.pageNumber === 1 || loading}
+              className={PAGER_BUTTON}
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              Mới hơn
+            </button>
+            <button
+              onClick={() => olderCursor && history.goOlder(olderCursor)}
+              disabled={!olderCursor || loading}
+              className={PAGER_BUTTON}
+            >
+              Cũ hơn
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </nav>
         </section>
       </main>
     </div>

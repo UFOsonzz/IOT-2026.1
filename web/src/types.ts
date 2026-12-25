@@ -36,6 +36,13 @@ export interface TelemetryRecord {
   sig_verified: boolean;
 }
 
+export interface TelemetryPage {
+  device_id: string;
+  count: number;
+  next_cursor: string | null;
+  items: TelemetryRecord[];
+}
+
 export interface VerifyChainSummary {
   device_id: string;
   total_records: number;

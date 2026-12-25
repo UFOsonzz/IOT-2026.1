@@ -41,13 +41,22 @@ IOT-2026.1/
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   ├── requirements-dev.txt                   # Thư viện kiểm thử (pytest)
-│   ├── tests/                                 # Kiểm thử chữ ký, MQTT worker, đăng ký khóa và SQL
+│   ├── tests/                                 # Kiểm thử chữ ký, MQTT worker, API, Telegram và SQL
 │   └── app/
-│       ├── db.py                              # Kết nối TimescaleDB, LATERAL JOIN, Cursor Pagination, Verify Chain
+│       ├── alert_messages.py                  # Nội dung tin nhắn Telegram
+│       ├── command_replies.py                 # Nội dung trả lời lệnh tra cứu Telegram
+│       ├── csv_export.py                      # Xuất lịch sử đo ra CSV
+│       ├── db.py                              # Kết nối TimescaleDB, lọc thời gian, phân trang con trỏ, audit_logs
+│       ├── late_violations.py                 # Gộp vi phạm gửi trễ thành một tin tóm tắt
 │       ├── main.py                            # FastAPI REST API (chỉ đọc), WebSocket & UDP Discovery (8888/udp)
 │       ├── mqtt_worker.py                     # MQTT Subscriber (QoS 1)
 │       ├── register_device_key.py             # Lệnh đăng ký public key của thiết bị
-│       └── signature.py                       # Chuỗi chuẩn hóa, SHA-256 và xác thực ECDSA secp256r1
+│       ├── signature.py                       # Chuỗi chuẩn hóa, SHA-256 và xác thực ECDSA secp256r1
+│       ├── status_queries.py                  # Truy vấn chỉ đọc cho lệnh tra cứu Telegram
+│       ├── telegram_client.py                 # Cấu hình và lời gọi Telegram Bot API
+│       ├── telegram_commands.py               # Nhận lệnh tra cứu từ Telegram (long polling)
+│       ├── telegram_notifier.py               # Hàng đợi, gộp tin lặp và thử lại
+│       └── telegram_setup.py                  # Lệnh kiểm tra bot, tìm chat ID, gửi tin thử
 ├── docs/
 │   ├── 01_technical_dossier/                  # Hồ sơ kỹ thuật (8 hạng mục cốt lõi)
 │   │   ├── 01_requirements_and_econ.md        # Đặc tả yêu cầu FR/NFR & Phân tích kinh tế TCO/ROI
@@ -103,6 +112,9 @@ IOT-2026.1/
     ├── vite.config.ts
     └── src/                                   # Giao diện React 18 + TypeScript + TailwindCSS v4
         ├── App.tsx
+        ├── components/                        # Bộ lọc, biểu đồ và bảng nhật ký đo
+        ├── hooks/                             # Kết nối WebSocket và trạng thái xem lịch sử
+        ├── lib/                               # Gọi API, xử lý thời gian, tính toán biểu đồ và unit test
         ├── index.css
         ├── main.tsx
         └── types.ts
@@ -298,6 +310,10 @@ python tools/dummy_simulator.py --mode auto --interval 3.0
     
 5. Nhấn nút **"Kiểm toán chuỗi chữ ký GSP"** ở góc trên bên phải để gọi API `/api/v1/devices/GSP-TRUCK-01/verify-chain` đối soát tính toàn vẹn của toàn bộ lịch sử dữ liệu.
     
+6. Dùng thanh bộ lọc để chọn thiết bị, khoảng thời gian và số dòng. Ba biểu đồ và bảng cùng hiển thị một tập bản ghi; nút **"Cũ hơn" / "Mới hơn"** chuyển trang.
+    
+7. Nút **"Xuất CSV"** tải mọi bản ghi trong khoảng thời gian đang lọc. Định dạng file: [06_api_spec.md](docs/01_technical_dossier/06_api_spec.md).
+    
 
 ## 5. Hướng dẫn Biên dịch và Nạp Firmware
 
@@ -349,3 +365,86 @@ Khi nạp code lần đầu hoặc nhấn giữ nút **`BOOT (GPIO0)` trong 5 gi
 - **Option 3 (AP Direct):** Kết nối máy tính chạy Docker vào WiFi `GSP-ESP32-XXXX`. ESP32 tự động gửi dữ liệu MQTT về `192.168.4.2:1883`.
 - **Option 1 (WiFi chung):** Kết nối vào `GSP-ESP32-XXXX`, truy cập `http://192.168.4.1`, chọn WiFi, nhập mật khẩu và lưu. ESP32 phát UDP Broadcast cổng 8888 để tìm IP Server.
 - **Option 2 (Hotspot máy tính):** Mở `http://192.168.4.1`, chọn Option 2 khi ESP32 kết nối vào Hotspot phát từ máy tính chạy Docker. Mạch lấy IP Gateway làm địa chỉ MQTT Broker.
+
+## 6. Cấu hình cảnh báo Telegram
+
+Backend nhắn tin khi nhiệt độ vượt ngưỡng hoặc phát hiện dữ liệu giả mạo. Bỏ qua mục này nếu không cần; hệ thống vẫn chạy bình thường khi để trống cấu hình.
+
+### Bước 1: Tạo bot
+
+1. Trong Telegram, tìm **@BotFather** (có dấu tích xanh) và bấm **Start**.
+2. Gửi `/newbot`, nhập tên hiển thị (VD: `GSP Cold Chain`), rồi nhập username kết thúc bằng `bot` (VD: `gsp_coldchain_nhom1_bot`).
+3. BotFather trả về token dạng `1234567890:AAH...`. Ai có token đều điều khiển được bot, nên không gửi token vào nhóm chat và không commit lên Git.
+
+### Bước 2: Điền token
+
+Thêm vào file `.env` ở thư mục gốc (file `.env` tạo từ trước Sprint 3 chưa có các dòng này):
+
+```bash
+TELEGRAM_BOT_TOKEN=1234567890:AAH...
+TELEGRAM_CHAT_ID=
+```
+
+Nạp lại cấu hình:
+
+```bash
+docker compose up -d backend
+```
+
+> Dùng `up -d`, không dùng `restart`: lệnh `restart` không đọc lại `.env`.
+
+### Bước 3: Lấy chat ID
+
+Chọn nơi nhận tin:
+
+- **Một người:** Mở bot vừa tạo và bấm **Start**.
+- **Cả nhóm trực:** Tạo nhóm Telegram, thêm bot vào nhóm, rồi gửi `/start@<username_của_bot>` trong nhóm.
+
+Chạy lệnh sau để xem chat ID:
+
+```bash
+docker compose exec backend python -m app.telegram_setup
+```
+
+Chép dòng `TELEGRAM_CHAT_ID=...` vào `.env`. ID của nhóm là số âm, giữ nguyên dấu `-`.
+
+### Bước 4: Gửi tin thử
+
+```bash
+docker compose up -d backend
+docker compose exec backend python -m app.telegram_setup
+```
+
+Điện thoại nhận được tin "✅ Hệ thống GSP Cold-Chain đã kết nối Telegram thành công." là đã cấu hình đúng. Sau đó thử cảnh báo thật: nhấn BTN3 trên mạch, hoặc chọn kịch bản `2` (quá nhiệt) và `4` (giả mạo) trong CLI Simulator.
+
+### Lệnh tra cứu
+
+Gửi lệnh cho bot, hoặc gõ `/` để chọn từ menu. Các lệnh chỉ xem dữ liệu, không điều khiển thiết bị.
+
+| Lệnh | Thông tin trả về |
+| :--- | :--- |
+| `/nhietdo` | Nhiệt độ, độ ẩm mới nhất, so với ngưỡng của thiết bị; cảnh báo nếu số liệu cũ hơn 2 phút |
+| `/trangthai` | Online/Offline, lần liên lạc cuối, điện áp pin, phiên bản firmware khai báo trong bảng `devices` |
+| `/canhbao` | 5 cảnh báo nhiệt độ gần nhất |
+| `/homnay` | Nhiệt độ thấp nhất, cao nhất, trung bình và số lần đo ngoài ngưỡng từ 0 giờ (giờ Việt Nam) |
+| `/xacthuc` | Số bản ghi có chữ ký hợp lệ, không hợp lệ và lần nghi giả mạo gần nhất |
+| `/help` | Danh sách lệnh |
+
+Bot chỉ trả lời cuộc trò chuyện `TELEGRAM_CHAT_ID`; nếu đó là nhóm, mọi thành viên đều tra cứu được. Lệnh gửi lúc Backend ngừng quá 5 phút sẽ bị bỏ qua. Mỗi bot chỉ chạy được với một Backend tại một thời điểm.
+
+### Tần suất gửi
+
+Thiết bị báo động lặp lại mỗi 10 giây trong suốt thời gian vượt ngưỡng. Để không làm phiền người trực, mỗi loại sự cố của một thiết bị chỉ gửi một tin trong 300 giây; tin sau ghi số cảnh báo đã gộp. Khi demo, giảm khoảng này trong `.env` (`TELEGRAM_COOLDOWN_SECONDS=30`) rồi chạy lại `docker compose up -d backend`.
+
+### Lỗi thường gặp
+
+| Thông báo | Cách xử lý |
+| :--- | :--- |
+| `Cảnh báo Telegram đang TẮT` trong log Backend | Thiếu token hoặc chat ID, hoặc chưa chạy `docker compose up -d backend` sau khi sửa `.env` |
+| `Biến môi trường ... sai định dạng` | Chép lại đầy đủ token hoặc chat ID, không có khoảng trắng ở giữa |
+| `HTTP 401: Unauthorized` | Token sai hoặc đã bị thu hồi; lấy lại bằng lệnh `/token` của @BotFather |
+| `HTTP 400: ... chat not found` | Sai chat ID, hoặc người nhận chưa bấm **Start** với bot |
+| `HTTP 400: ... upgraded to a supergroup chat` | Nhóm đã đổi ID; để trống `TELEGRAM_CHAT_ID` và làm lại bước 3 |
+| `HTTP 403` | Bot bị chặn hoặc bị xóa khỏi nhóm; thêm lại bot |
+| `HTTP 409` | Bot đang được chương trình hoặc máy khác sử dụng; tắt bên kia hoặc tạo bot riêng cho hệ thống |
+| `Không kết nối được tới Telegram` | Mạng chặn Telegram; đổi mạng hoặc dùng VPN trên máy chạy Docker |
