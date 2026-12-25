@@ -21,7 +21,7 @@ Phụ trách: TV4
 | **FR-01** | Thu thập vi khí hậu | Đọc nhiệt độ, độ ẩm từ SHT30/SHT40 và điện áp pin theo chu kỳ. | Đã hoàn thành trên mạch thật |
 | **FR-02** | Lưu đệm offline | Khi mất mạng, lưu bản ghi vào thẻ MicroSD kèm timestamp UTC từ RTC DS3231. | Đã hoàn thành trên mạch thật |
 | **FR-03** | Tự động đồng bộ | Khi có mạng, đẩy bù dữ liệu từ thẻ nhớ lên topic `gsp/v1/+/sync`, tự khử trùng lặp tại CSDL. | Đã hoàn thành trên mạch thật |
-| **FR-04** | Cảnh báo đa kênh | Kích hoạt Relay bật còi và đèn tại chỗ (≤ 3s), đẩy cảnh báo lên Web Dashboard và Telegram Bot khi vượt ngưỡng. | Đã có Relay, WebSocket và Telegram; chờ nghiệm thu Telegram trên mạch thật |
+| **FR-04** | Cảnh báo đa kênh | Kích hoạt Relay bật còi và đèn tại chỗ (≤ 3s), đẩy cảnh báo lên Web Dashboard và Telegram Bot khi vượt ngưỡng. | Đã hoàn thành trên mạch thật |
 | **FR-05** | Toàn vẹn dữ liệu | Vi điều khiển băm SHA-256 và ký ECDSA từng gói tin; CSDL append-only chặn lệnh `UPDATE` và `DELETE`. | Đã ký và xác thực ECDSA thật |
 
 ---
@@ -30,10 +30,10 @@ Phụ trách: TV4
 
 | Mã | Thuộc tính | Tiêu chuẩn | Phương pháp kiểm chứng | Kết quả nghiệm thu |
 | :--- | :--- | :--- | :--- | :--- |
-| **NFR-01** | Độ trễ cảnh báo | Còi hú tại chỗ ≤ 3s; cảnh báo Web và Telegram ≤ 10s. | Gia nhiệt SHT30/SHT40, đo thời gian từ lúc vượt ngưỡng đến khi kích hoạt còi và nhận tin báo. | Điền sau |
-| **NFR-02** | Chịu lỗi mất mạng | Lưu offline 100% dữ liệu phát sinh trong tối thiểu 7 ngày mất kết nối. | Ngắt WiFi, cấp lại mạng và đối chiếu số dòng CSV trên thẻ nhớ với số bản ghi `is_backfill=true` trong CSDL. | Điền sau |
-| **NFR-03** | Độ chính xác | Nhiệt độ sai số ≤ ±0.3°C; độ ẩm sai số ≤ ±2.0% RH. | Đặt đầu dò SHT30/SHT40 cùng nhiệt kế chuẩn y tế và điểm đá tan (0.0°C). | Điền sau |
-| **NFR-04** | Nguồn dự phòng | Hoạt động liên tục ≥ 8 giờ khi mất nguồn chính. | Rút nguồn USB 5V cho mạch chạy pin 18650, so sánh `ts_rtc` bản ghi cuối cùng với thời điểm rút nguồn. | Điền sau |
+| **NFR-01** | Độ trễ cảnh báo | Còi hú tại chỗ ≤ 3s; cảnh báo Web và Telegram ≤ 10s. | Gia nhiệt SHT30/SHT40, đo thời gian từ lúc vượt ngưỡng đến khi kích hoạt còi và nhận tin báo. | Đạt một phần: cảnh báo tới Backend sau tối đa 2,1 giây (9 lần), Telegram nhận tin sau khoảng 3 giây (1 lần). Chưa bấm giờ còi và điện thoại |
+| **NFR-02** | Chịu lỗi mất mạng | Lưu offline 100% dữ liệu phát sinh trong tối thiểu 7 ngày mất kết nối. | Ngắt WiFi, cấp lại mạng và đối chiếu số dòng CSV trên thẻ nhớ với số bản ghi `is_backfill=true` trong CSDL. | Chưa đạt: mới thử mất mạng vài phút, có một đợt thiếu 29 bản ghi (xem `test_plan_and_report.md`) |
+| **NFR-03** | Độ chính xác | Nhiệt độ sai số ≤ ±0.3°C; độ ẩm sai số ≤ ±2.0% RH. | Đặt đầu dò SHT30/SHT40 cùng nhiệt kế chuẩn y tế và điểm đá tan (0.0°C). | Chưa đo |
+| **NFR-04** | Nguồn dự phòng | Hoạt động liên tục ≥ 8 giờ khi mất nguồn chính. | Rút nguồn USB 5V cho mạch chạy pin 18650, so sánh `ts_rtc` bản ghi cuối cùng với thời điểm rút nguồn. | Chưa đo |
 
 ---
 
