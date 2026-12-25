@@ -21,6 +21,7 @@ run_test() {
 
 run_test test_logic
 run_test test_press
+run_test test_sensor_health
 run_test test_hardware src/peripheral_manager.cpp
 run_test test_csv
 run_test test_offline src/offline_buffer.cpp

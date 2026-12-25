@@ -36,12 +36,31 @@ bool MqttService::ensureConnected(const String& brokerIp) {
 
     if (mqttClient_.connect(clientId_.c_str())) {
         Serial.printf("[MQTT] Connected to %s:%u\n", currentBrokerIp_.c_str(), MQTT_PORT);
-        return mqttClient_.publish(topicStatus_, "{\"state\":\"ONLINE\"}", true, MQTT_QOS_AT_LEAST_ONCE);
+        return publishStatus();
     }
 
     Serial.printf("[MQTT] Connect failed to %s:%u (err=%d rc=%d)\n", currentBrokerIp_.c_str(), MQTT_PORT,
                   mqttClient_.lastError(), mqttClient_.returnCode());
     return false;
+}
+
+// The sensor field is left out while unknown, so the server keeps the last state it was told.
+bool MqttService::publishStatus() {
+    const gsp::SensorState state = sensorState_;
+    const char* payload = "{\"state\":\"ONLINE\"}";
+    if (state == gsp::SensorState::OK) payload = "{\"state\":\"ONLINE\",\"sensor\":\"OK\"}";
+    if (state == gsp::SensorState::FAULT) payload = "{\"state\":\"ONLINE\",\"sensor\":\"ERROR\"}";
+    if (!mqttClient_.publish(topicStatus_, payload, true, MQTT_QOS_AT_LEAST_ONCE)) return false;
+    publishedSensorState_ = state;
+    return true;
+}
+
+void MqttService::reportSensor(gsp::SensorState state) {
+    sensorState_ = state;
+    if (sensorState_ == publishedSensorState_ || !mqttClient_.connected()) return;
+    if (publishStatus()) {
+        Serial.printf("[MQTT] Sensor state reported: %s\n", state == gsp::SensorState::OK ? "OK" : "ERROR");
+    }
 }
 
 bool MqttService::publishJson(const char* topic, const JsonDocument& doc) {

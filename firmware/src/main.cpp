@@ -1,10 +1,12 @@
 #include <Arduino.h>
+#include <atomic>
 #include "app_config.h"
 #include "app_types.h"
 #include "crypto_signer.h"
 #include "mqtt_service.h"
 #include "offline_buffer.h"
 #include "peripheral_manager.h"
+#include "sensor_health.h"
 #include "sequence_store.h"
 #include "telemetry_uplink.h"
 #include "wifi_manager.h"
@@ -18,6 +20,8 @@ OfflineBuffer     g_offlineBuffer;
 TelemetryUplink   g_uplink(g_mqtt, g_offlineBuffer);
 QueueHandle_t     g_telemetryQueue = nullptr;
 SequenceStore     g_sequence;
+// Written by Core 0, reported to the server by Core 1
+std::atomic<gsp::SensorState> g_sensorState{gsp::SensorState::UNKNOWN};
 
 // Two decimals, as signed. Adding +0.0f turns -0.0f into 0.0f: SQL has no negative zero, so a
 // signature over "-0.00" could not be re-verified from the database.
@@ -49,6 +53,7 @@ void sensingTask(void* pvParameters) {
     uint32_t lastEpoch = 0;
     uint32_t lastStatusMs = 0;
     bool sampleRequested = true;
+    gsp::SensorHealth sensorHealth(SENSOR_FAULT_HOLD_MS, SENSOR_RECOVERY_HOLD_MS);
 
     for (;;) {
         g_peripherals.update();
@@ -56,6 +61,7 @@ void sensingTask(void* pvParameters) {
         sampleRequested |= g_peripherals.takeSampleRequest();
 
         const SensorReading r = g_peripherals.reading();
+        g_sensorState = sensorHealth.update(r.sensorOk, now);
         g_wifi.setAlertLedOverride(!r.sensorOk || r.alert > 0);
 
         if ((sampleRequested || now - lastSampleMs >= SAMPLE_INTERVAL_MS)
@@ -114,6 +120,7 @@ void networkTask(void* pvParameters) {
         }
 
         g_mqtt.loop();
+        g_mqtt.reportSensor(g_sensorState);
 
         const bool staConnected = (WiFi.status() == WL_CONNECTED);
         const IPAddress activeIp = staConnected ? WiFi.localIP() : WiFi.softAPIP();
