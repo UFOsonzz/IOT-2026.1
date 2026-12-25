@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tempLevel } from "./status";
+import { stripPosition, tempLevel } from "./status";
 
 const LIMITS = { min: 2, max: 8 };
 
@@ -18,5 +18,14 @@ describe("tempLevel", () => {
   it("trusts the alert code of the device when the value looks safe", () => {
     expect(tempLevel(7.9, 1, LIMITS)).toBe("high");
     expect(tempLevel(2.1, 2, LIMITS)).toBe("low");
+  });
+});
+
+describe("stripPosition", () => {
+  it("places the limits inside the scale and pins outliers to its ends", () => {
+    expect(stripPosition(5, LIMITS)).toBe(0.5);
+    expect(stripPosition(2, LIMITS)).toBeCloseTo(0.2);
+    expect(stripPosition(-20, LIMITS)).toBe(0);
+    expect(stripPosition(40, LIMITS)).toBe(1);
   });
 });

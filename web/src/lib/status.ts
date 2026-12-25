@@ -16,3 +16,12 @@ export function tempLevel(temp: number | null, alertCode: number, limits: TempLi
   if (alertCode > 0) return alertCode === ALERT_LOW ? "low" : "high";
   return "ok";
 }
+
+const STRIP_MARGIN_C = 2;
+
+/** Vị trí 0..1 trên thang rộng hơn dải an toàn mỗi bên 2°C; số đo ngoài thang nằm ở mép. */
+export function stripPosition(temp: number, { min, max }: TempLimits): number {
+  const low = min - STRIP_MARGIN_C;
+  const high = max + STRIP_MARGIN_C;
+  return Math.min(Math.max((temp - low) / (high - low), 0), 1);
+}
