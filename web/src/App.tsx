@@ -35,6 +35,7 @@ import { useRealtime } from "./hooks/useRealtime";
 import { LIVE_WINDOW_HOURS, useSequenceGaps } from "./hooks/useSequenceGaps";
 import { fetchDevices, fetchTelemetry, fetchVerifyChain } from "./lib/api";
 import { mergeRecords, withStatus } from "./lib/telemetry";
+import { tempLevel } from "./lib/status";
 import { epochMillis, formatTimestamp, recordMillis } from "./lib/time";
 
 const DEFAULT_DEVICE_ID = "GSP-TRUCK-01";
@@ -179,11 +180,10 @@ export default function App() {
   const minTempLimit = activeDevice?.temp_min_c ?? 2.0;
   const maxTempLimit = activeDevice?.temp_max_c ?? 8.0;
 
-  const isTempViolation =
-    currentTemp !== null &&
-    (currentTemp > maxTempLimit ||
-      currentTemp < minTempLimit ||
-      currentAlertCode > 0);
+  const level = tempLevel(currentTemp, currentAlertCode, { min: minTempLimit, max: maxTempLimit });
+  const isTempViolation = level === "high" || level === "low";
+  // Mất kết nối hoặc mất cảm biến: số đang hiện là lần đo cuối, không phải hiện tại.
+  const isStale = !isOnline || sensorFault;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6">
@@ -352,14 +352,22 @@ export default function App() {
               </span>
               <span
                 className={`text-xs font-semibold px-2 py-0.5 rounded ${
-                  sensorFault
+                  level === "none"
+                    ? "bg-slate-500/20 text-slate-300"
+                    : isStale
                     ? "bg-orange-500/30 text-orange-200"
                     : isTempViolation
                     ? "bg-red-500/30 text-red-200"
                     : "bg-emerald-500/20 text-emerald-300"
                 }`}
               >
-                {sensorFault ? "SỐ ĐO CŨ" : isTempViolation ? "VƯỢT NGƯỠNG" : "ĐẠT CHUẨN GSP"}
+                {level === "none"
+                  ? "CHƯA CÓ SỐ ĐO"
+                  : isStale
+                  ? "SỐ ĐO CŨ"
+                  : isTempViolation
+                  ? "VƯỢT NGƯỠNG"
+                  : "ĐẠT CHUẨN GSP"}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-2">
@@ -382,10 +390,10 @@ export default function App() {
               </span>
               <span
                 className={`text-xs px-2 py-0.5 rounded ${
-                  sensorFault ? "font-semibold text-orange-200 bg-orange-500/30" : "text-sky-300 bg-sky-500/15"
+                  isStale ? "font-semibold text-orange-200 bg-orange-500/30" : "text-sky-300 bg-sky-500/15"
                 }`}
               >
-                {sensorFault ? "SỐ ĐO CŨ" : "±2.0% RH"}
+                {currentHum === null ? "CHƯA CÓ SỐ ĐO" : isStale ? "SỐ ĐO CŨ" : "±2.0% RH"}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-2">
