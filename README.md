@@ -113,6 +113,10 @@ Dùng xong thì tắt bằng `docker compose down`. Số liệu vẫn được g
 
 ## Dùng mạch thật
 
+![Mạch ESP32 lắp trên breadboard và đang đo](docs/images/device_assembled.jpg)
+
+*Mạch của nhóm nằm ở breadboard phía trên. Arduino Nano và màn hình LCD phía dưới không có trong hướng dẫn, bạn không cần lắp.*
+
 Tối thiểu cần một board ESP32 hoặc ESP32-S3 và cảm biến SHT30 hoặc SHT40. Bản đầy đủ có thêm đồng hồ thời gian thực, màn hình, thẻ nhớ, còi và pin dự phòng, tổng khoảng 535.000 đồng ([danh sách mua](docs/01_technical_dossier/02_bom_hardware_selection.md)).
 
 Hướng dẫn từ đấu dây, nạp chương trình tới kết nối Wi-Fi: **[Dựng thiết bị thật](docs/04_user_guides/hardware_setup.md)**.

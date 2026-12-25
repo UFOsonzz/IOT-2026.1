@@ -11,13 +11,23 @@ Làm xong bước 1 và 2 trong [README](../../README.md#chạy-thử-trên-máy
 | Đồng hồ DS3231 kèm pin CR2032 | Phải nối vào mạng có Internet để lấy giờ |
 | Thẻ MicroSD (FAT32) và module đọc thẻ | Mất mạng chỉ giữ được 30 phút số liệu, và mất hết nếu mất điện |
 | Màn hình OLED SSD1306, ba nút bấm, relay và còi | Vẫn đo và gửi được, nhưng không có hiển thị, nút bấm và báo động tại chỗ |
-| Pin 18650 và mạch sạc | Mất điện là thiết bị tắt |
+| Pin 18650 và mạch sạc | Mất điện là thiết bị tắt. Repo chưa có sơ đồ cấp điện từ pin, nên khi dựng lại cứ cấp điện qua USB |
 
 Giá và thông số nằm trong [danh mục vật tư](../01_technical_dossier/02_bom_hardware_selection.md).
 
 ## Bước 1: Đấu dây
 
-Rút cáp USB trước khi cắm dây. Nối theo [bảng gán chân](../01_technical_dossier/04_hardware_wiring.md#2-bảng-gán-chân), nhìn đúng cột của loại chip vì ESP32 và ESP32-S3 dùng chân khác nhau.
+Rút cáp USB trước khi cắm dây. Nối theo [bảng gán chân](../01_technical_dossier/04_hardware_wiring.md#2-bảng-gán-chân), nhìn đúng cột của loại chip vì ESP32 và ESP32-S3 dùng chân khác nhau. Lắp cảm biến trước, chạy được rồi hãy thêm từng linh kiện khác.
+
+![Mạch ESP32 đang chạy với DS3231, OLED và MicroSD](../images/device_closeup.jpg)
+
+Ba chỗ dễ nhầm:
+
+- Cảm biến, DS3231 và OLED dùng chung hai dây SDA, SCL. Nối cả ba vào cùng hai hàng trên breadboard.
+- Module MicroSD ghi `3V3` thì chỉ cấp 3,3V, đừng cắm vào 5V.
+- Mọi linh kiện phải chung GND với board.
+
+Tên từng linh kiện trong ảnh và cách nối relay, còi nằm trong [tài liệu đấu dây](../01_technical_dossier/04_hardware_wiring.md#3-ảnh-mạch-đã-lắp).
 
 Nếu có nối mạch đo pin, thêm dòng `-D GSP_BATTERY_CONNECTED=1` vào `build_flags` ở bước 2.
 
@@ -58,7 +68,7 @@ Windows PowerShell:
 [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 ```
 
-Gõ ngay kết quả vào Serial Monitor, ví dụ `TIME 1798164000`. Thấy `[RTC SET OK]` là được. Không dùng DS3231 thì bỏ qua bước này.
+Gõ ngay kết quả vào Serial Monitor, ví dụ `TIME 1798164000`. Thấy `[RTC SET OK]` là được, và dòng cuối trên màn hình OLED đổi từ `NTP` hoặc `RTC INVALID` sang `RTC`. Không dùng DS3231 thì bỏ qua bước này.
 
 ## Bước 5: Đăng ký thiết bị với máy chủ
 
