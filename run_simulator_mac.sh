@@ -22,7 +22,7 @@ pip install paho-mqtt customtkinter cryptography --quiet
 echo "-> Đang đăng ký public key của Simulator..."
 python tools/device_identity.py "${DEVICE_ID:-GSP-TRUCK-01}" \
     | docker compose exec -T backend python -m app.register_device_key "${DEVICE_ID:-GSP-TRUCK-01}" \
-    || echo "   Chưa đăng ký được khóa: bản tin sẽ bị đánh dấu TAMPERED (xem README mục 4)."
+    || echo "   Chưa đăng ký được khóa: bản tin sẽ bị đánh dấu TAMPERED (xem README, phần Gặp trục trặc)."
 
 # 5. Chạy kịch bản giả lập
 echo "-> Đang chạy Simulator..."

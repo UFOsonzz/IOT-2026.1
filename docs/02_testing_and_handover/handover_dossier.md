@@ -29,10 +29,10 @@
 1. **Giám sát dữ liệu:** Mở trình duyệt tại `http://localhost:5173`. Trạng thái thiết bị hiển thị `ONLINE`, dữ liệu nhiệt ẩm cập nhật theo thời gian thực.
 2. **Xử lý báo động tại chỗ:** Khi còi kêu do nhiệt độ ra ngoài dải +2.0°C đến +8.0°C, nhấn nút BTN2 (GPIO33 trên Classic / GPIO5 trên S3) để tắt chuông.
 3. **Cấu hình lại WiFi:** Nhấn giữ nút BOOT (GPIO0) trong 5 giây. Kết nối vào mạng `GSP-ESP32-XXXX`, truy cập `http://192.168.4.1` để nhập thông tin mạng mới.
-4. **Đăng ký khóa thiết bị:** Làm một lần cho mỗi mạch, trước khi cấu hình WiFi. Xem README mục 5, bước 2.
+4. **Đăng ký khóa thiết bị:** Làm một lần cho mỗi mạch, trước khi cấu hình WiFi. Xem [Dựng thiết bị thật, bước 5](../04_user_guides/hardware_setup.md#bước-5-đăng-ký-thiết-bị-với-máy-chủ).
 5. **Lấy thẻ MicroSD để đối chiếu:** Ngắt nguồn mạch rồi rút thẻ. File `gsp_buffer.csv` chứa mọi bản ghi phát sinh khi mất mạng, kể cả bản ghi đã đồng bộ. Không sửa hoặc xóa `gsp_sync.txt`.
 6. **Kiểm toán dữ liệu:** Nhấn nút "Kiểm toán chuỗi chữ ký GSP" trên Web Dashboard để đối soát tính toàn vẹn của chuỗi dữ liệu.
-7. **Nhận cảnh báo Telegram:** Cấu hình một lần theo README mục 6. Khi đổi người trực, thêm hoặc xóa thành viên trong nhóm Telegram, không cần sửa hệ thống.
+7. **Nhận cảnh báo Telegram:** Cấu hình một lần theo [hướng dẫn Telegram](../04_user_guides/telegram_setup.md). Khi đổi người trực, thêm hoặc xóa thành viên trong nhóm Telegram, không cần sửa hệ thống.
 8. **Lập báo cáo thanh tra:** Chọn thiết bị và khoảng thời gian trên Web Dashboard, bấm "Lọc" rồi "Xuất CSV".
 
 ---
