@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { TelemetryRecord } from "../types";
+import type { Device, SequenceGap, TelemetryRecord } from "../types";
 import { exportUrl, NO_RANGE, rangeParams } from "./api";
 import { nearestIndex, niceScale, splitAtGaps } from "./chart";
-import { mergeRecords } from "./telemetry";
+import { gapBefore, gapRange, presentInGap } from "./gaps";
+import { mergeRecords, withStatus } from "./telemetry";
 import { epochMillis, localInputToIso, toLocalInput } from "./time";
 
 const record = (seconds: number, seq = seconds): TelemetryRecord => ({
@@ -75,5 +76,45 @@ describe("chart", () => {
   it("finds the nearest point", () => {
     expect(nearestIndex(points(0, 10, 20), 14)).toBe(1);
     expect(nearestIndex(points(0, 10, 20), 99)).toBe(2);
+  });
+});
+
+describe("sequence gaps", () => {
+  const gap = (first: number, last: number, missing = last - first + 1): SequenceGap => ({
+    first_seq: first,
+    last_seq: last,
+    missing_count: missing,
+    after_ts: "2026-12-25T03:54:00+00:00",
+    before_ts: new Date((last + 1) * 1000).toISOString().replace("Z", "+00:00"),
+    is_settled: true,
+  });
+  it("names a single record or a range", () => {
+    expect(gapRange(gap(3120, 3120))).toBe("#3120");
+    expect(gapRange(gap(3120, 3124))).toBe("#3120–#3124");
+    expect(presentInGap(gap(3120, 3124, 4))).toBe(1);
+  });
+  it("attaches a gap only to the record right after it", () => {
+    const gaps = [gap(11, 14)];
+    expect(gapBefore(record(15), gaps)).toBe(gaps[0]);
+    expect(gapBefore({ ...record(15), ts_rtc: 15 }, gaps)).toBe(gaps[0]);
+    expect(gapBefore(record(10), gaps)).toBeUndefined();
+    expect(gapBefore(record(99, 15), gaps)).toBeUndefined();
+    expect(gapBefore({ ...record(15), sig_verified: false }, gaps)).toBeUndefined();
+  });
+});
+
+describe("withStatus", () => {
+  const device = { device_id: "D", is_online: true, sensor_ok: true, sensor_changed_at: null } as Device;
+  const status = (sensor_ok: boolean | null, updated_at = "t1") =>
+    ({ device_id: "D", state: "ONLINE", is_online: true, sensor_ok, updated_at }) as const;
+  it("records when the sensor state changed", () => {
+    const faulty = withStatus(device, status(false));
+    expect(faulty).toMatchObject({ sensor_ok: false, sensor_changed_at: "t1" });
+    expect(withStatus(faulty, status(false, "t2")).sensor_changed_at).toBe("t1");
+    expect(withStatus(faulty, status(true, "t3"))).toMatchObject({ sensor_ok: true, sensor_changed_at: "t3" });
+  });
+  it("keeps the sensor state when the message does not carry one", () => {
+    expect(withStatus({ ...device, sensor_ok: false }, status(null)).sensor_ok).toBe(false);
+    expect(withStatus(device, { ...status(false), device_id: "X" })).toBe(device);
   });
 });
