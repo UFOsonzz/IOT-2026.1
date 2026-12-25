@@ -56,10 +56,10 @@ Gửi lệnh cho bot, hoặc gõ `/` để chọn từ menu. Các lệnh chỉ x
 | Lệnh | Thông tin trả về |
 | :--- | :--- |
 | `/nhietdo` | Nhiệt độ, độ ẩm mới nhất, so với ngưỡng của thiết bị; cảnh báo nếu số liệu cũ hơn 2 phút |
-| `/trangthai` | Online/Offline, lần liên lạc cuối, điện áp pin, phiên bản firmware khai báo trong bảng `devices` |
+| `/trangthai` | Online/Offline, tình trạng cảm biến, lần liên lạc cuối, điện áp pin, phiên bản firmware khai báo trong bảng `devices` |
 | `/canhbao` | 5 cảnh báo nhiệt độ gần nhất |
 | `/homnay` | Nhiệt độ thấp nhất, cao nhất, trung bình và số lần đo ngoài ngưỡng từ 0 giờ (giờ Việt Nam) |
-| `/xacthuc` | Số bản ghi có chữ ký hợp lệ, không hợp lệ và lần nghi giả mạo gần nhất |
+| `/xacthuc` | Số bản ghi có chữ ký hợp lệ, không hợp lệ, số bản ghi bị thiếu và lần nghi giả mạo gần nhất |
 | `/help` | Danh sách lệnh |
 
 Bot chỉ trả lời cuộc trò chuyện `TELEGRAM_CHAT_ID`; nếu đó là nhóm, mọi thành viên đều tra cứu được. Lệnh gửi lúc Backend ngừng quá 5 phút sẽ bị bỏ qua. Mỗi bot chỉ chạy được với một Backend tại một thời điểm.

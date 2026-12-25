@@ -10,6 +10,9 @@ Phụ trách: TV3
 2. **Cảnh báo:** Thẻ đo nhấp nháy đỏ khi nhiệt độ vượt ngưỡng an toàn.
 3. **Kiểm toán:** Gói tin bị can thiệp trên đường truyền sẽ bị gắn cờ `TAMPERED`, kết quả kiểm toán chuỗi chữ ký báo vi phạm toàn vẹn.
 
+4. **Mất cảm biến:** Thiết bị vẫn `ONLINE` nhưng có banner `MẤT TÍN HIỆU CẢM BIẾN`, thẻ nhiệt độ và độ ẩm ghi `SỐ ĐO CŨ`.
+5. **Thiếu bản ghi:** Banner và dòng xen trong bảng ghi rõ khoảng `seq_no` bị nhảy, ví dụ "Thiếu #3120–#3124".
+
 ### Bộ lọc, biểu đồ và báo cáo
 
 - **Trực tiếp / Lịch sử:** Chế độ Trực tiếp cập nhật qua WebSocket. Chọn khoảng thời gian hoặc bấm "Cũ hơn" để chuyển sang Lịch sử; bảng và biểu đồ đứng yên, 4 thẻ chỉ số vẫn theo dữ liệu trực tiếp.
@@ -31,3 +34,5 @@ Phụ trách: TV3
 | **Bước 6** | CLI Simulator, chọn `4`: sửa nhiệt độ trong gói tin | Backend phát hiện lệch SHA-256, gắn nhãn đỏ `TAMPERED`, ghi `TAMPER_DETECTED` vào `audit_logs` và báo Telegram. | Đã hoàn thành |
 | **Bước 7** | CLI Simulator, chọn `8`: sửa nhiệt độ và tính lại SHA-256 | Mã băm khớp nhưng chữ ký ECDSA sai, bản ghi vẫn bị gắn nhãn `TAMPERED`. | Đã hoàn thành |
 | **Bước 8** | Chọn khoảng "24 giờ", rê chuột trên biểu đồ rồi bấm "Xuất CSV" | Ba biểu đồ cùng hiện số đo tại một thời điểm; file CSV tải về mở được bằng Excel. | Đã hoàn thành |
+| **Bước 9** | Rút dây SDA của cảm biến khi mạch đang chạy, hoặc CLI Simulator chọn `9` | Sau khoảng 5 giây, Web hiện `MẤT TÍN HIỆU CẢM BIẾN` và Telegram báo tin. Cắm lại (Simulator chọn `10`): sau khoảng 10 giây Web trở lại bình thường. | Đã thử bằng Simulator, chưa thử trên mạch thật |
+| **Bước 10** | Ngắt WiFi vài phút, rút thẻ, dùng VS Code xóa vài dòng chưa đồng bộ trong `gsp_buffer.csv`, cắm lại thẻ rồi nối WiFi. Hoặc CLI Simulator chọn `11` | Sau khoảng 30 đến 40 giây, Web báo "Thiếu #…" đúng khoảng đã xóa. Nút kiểm toán báo `INCOMPLETE`, hoặc `COMPROMISED` nếu trước đó đã có bản ghi `TAMPERED`. | Đã thử bằng Simulator, chưa thử trên mạch thật |

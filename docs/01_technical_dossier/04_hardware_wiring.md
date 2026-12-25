@@ -149,4 +149,4 @@ Thêm `-D GSP_BATTERY_CONNECTED=1` vào `build_flags` trong `firmware/platformio
 
 - Định dạng thẻ **FAT32**, dây nối SPI ngắn hơn 15 cm. Dữ liệu ghi vào file `/gsp_buffer.csv`.
 - Firmware không xóa bản ghi trên thẻ để đối chiếu với CSDL. Khi mất mạng liên tục, chu kỳ 10 giây/bản ghi tạo khoảng 2.6 MB/ngày.
-- Thiếu thẻ hoặc rút thẻ khi đang chạy: firmware thử gắn lại mỗi 15 giây, trong lúc đó giữ tối đa 180 bản ghi (30 phút) trên RAM. Các bản ghi này mất nếu mất điện.
+- Thiếu thẻ hoặc rút thẻ khi đang chạy: firmware thử gắn lại mỗi 5 giây (thẻ vừa chạy tốt mà lỗi thì thử lại ngay sau 1 giây), trong lúc đó giữ tối đa 180 bản ghi (30 phút) trên RAM. Các bản ghi này mất nếu mất điện.

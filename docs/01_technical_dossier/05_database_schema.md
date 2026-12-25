@@ -84,6 +84,7 @@ Hệ thống cơ sở dữ liệu TimescaleDB (PostgreSQL 16) tại `infra/db/in
 | `THRESHOLD_VIOLATION` | Mỗi cảnh báo mới trong bảng `alerts`, cùng transaction | `alert_id`, `seq_no`, số đo, `ts_rtc` |
 | `TAMPER_DETECTED` | Gói tin sai mã băm hoặc sai chữ ký; bản tin QoS 1 giao lặp không ghi lại | `reason`, số đo nhận được, mã băm nhận và mã băm tính lại |
 | `DEVICE_ONLINE`, `DEVICE_OFFLINE` | Trạng thái khác với sự kiện kết nối gần nhất | `state` |
+| `SENSOR_FAULT`, `SENSOR_RECOVERED` | Cảm biến mất tín hiệu hoặc hoạt động trở lại | `sensor_ok` |
 
 Xem 20 sự kiện mới nhất:
 

@@ -44,7 +44,7 @@
 | Web báo `OFFLINE` | Mất nguồn hoặc ngắt kết nối WiFi quá 30 giây | Kiểm tra nguồn cấp và điểm phát sóng WiFi |
 | Bản ghi có nhãn đỏ `TAMPERED` | Dữ liệu bị can thiệp trái phép trên đường truyền | Nhấn nút kiểm toán để xác định gói tin bị sửa đổi |
 | Mọi bản ghi đều `TAMPERED`, kể cả khi không bị can thiệp | Chưa đăng ký public key, hoặc Simulator và mạch thật dùng chung `device_id` nhưng khác khóa | Xem log Backend, đăng ký lại khóa của nguồn dữ liệu đang dùng |
-| OLED báo `SD: MISSING` | Thẻ lỏng, sai định dạng hoặc sai dây SPI | Kiểm tra thẻ FAT32 và dây nối; firmware tự gắn lại sau 15 giây |
+| OLED báo `SD: MISSING` | Thẻ lỏng, sai định dạng hoặc sai dây SPI | Kiểm tra thẻ FAT32 và dây nối; firmware tự thử gắn lại sau 1 giây rồi mỗi 5 giây, lý do lỗi in ra Serial (`[SD ERROR] Mount failed`) |
 | Serial báo `[ECDSA ERROR]` | Khóa trong NVS bị hỏng hoặc NVS không ghi được | Chạy `pio run -t erase`, nạp lại firmware, cấu hình lại WiFi và đăng ký khóa mới bằng `--replace` |
 | Không nhận được tin Telegram | Chưa cấu hình, sai token, bot bị xóa khỏi nhóm hoặc đang trong thời gian gộp tin | Chạy `docker compose exec backend python -m app.telegram_setup` và xem `docker compose logs backend` |
 | Web báo `WS Reconnecting...` | Backend khởi động lại hoặc cổng 8000 bị chặn | Kiểm tra trạng thái container Backend qua lệnh `docker compose ps` |
