@@ -12,8 +12,8 @@ void WifiManager::begin() {
     pinMode(PIN_STATUS_LED, OUTPUT);
     pinMode(PIN_WIFI_RESET_BTN, INPUT_PULLUP);
 
-    ledTicker_.attach_ms(50, +[]() {
-        if (g_instance) g_instance->updateStatusLed();
+    ledTicker_.attach_ms(STATUS_TICK_MS, +[]() {
+        if (g_instance) g_instance->onStatusTick();
     });
 
     prefs_.begin("wifi_cfg", true);
@@ -29,7 +29,7 @@ void WifiManager::begin() {
 }
 
 void WifiManager::run() {
-    checkResetButton();
+    handleBootButton();
     if (netMode_ == NetMode::AP_PORTAL) {
         webServer_.handleClient();
     }
@@ -77,13 +77,20 @@ void WifiManager::toggleLed(uint32_t intervalMs) {
     }
 }
 
+void WifiManager::onStatusTick() {
+    const gsp::PressEvent event = bootButton_.update(digitalRead(PIN_WIFI_RESET_BTN) == LOW, millis());
+    if (event != gsp::PressEvent::NONE) pendingPress_ = event;
+    updateStatusLed();
+}
+
 void WifiManager::updateStatusLed() {
     if (alertLedOverride_) {
         digitalWrite(PIN_STATUS_LED, HIGH);
         return;
     }
-    if (digitalRead(PIN_WIFI_RESET_BTN) == LOW) {
-        toggleLed((millis() - lastBtnPressMs_ < WIFI_RESET_HOLD_MS) ? 1000 : 50);
+    const uint32_t heldMs = bootButton_.heldMs(millis());
+    if (heldMs > 0) {
+        toggleLed(heldMs < WIFI_RESET_HOLD_MS ? 1000 : 50);
         return;
     }
     switch (netMode_) {
@@ -105,9 +112,13 @@ void WifiManager::onWiFiEvent(WiFiEvent_t event) {
             break;
 
         case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-            Serial.println("[WIFI] Disconnected; reconnecting...");
             netMode_ = NetMode::STA_CONNECTING;
             discoveredServerIP_ = "";
+            if (linkCutByUser_) {
+                Serial.println("[WIFI] Disconnected by BOOT button");
+                break;
+            }
+            Serial.println("[WIFI] Disconnected; reconnecting...");
             WiFi.reconnect();
             break;
 
@@ -185,19 +196,41 @@ void WifiManager::setupWebServer() {
     webServer_.begin();
 }
 
-void WifiManager::checkResetButton() {
-    if (digitalRead(PIN_WIFI_RESET_BTN) == LOW) {
-        if (millis() - lastBtnPressMs_ > WIFI_RESET_HOLD_MS) {
-            Serial.println("\n[WIFI RESET] BOOT held 5s -> Clearing NVS WiFi config, reverting to AP Mode...");
-            prefs_.begin("wifi_cfg", false);
-            prefs_.clear();
-            prefs_.end();
-            delay(500);
-            ESP.restart();
-        }
-    } else {
-        lastBtnPressMs_ = millis();
+void WifiManager::handleBootButton() {
+    switch (pendingPress_.exchange(gsp::PressEvent::NONE)) {
+        case gsp::PressEvent::SHORT: toggleWifiLink();  break;
+        case gsp::PressEvent::LONG:  resetWifiConfig(); break;
+        case gsp::PressEvent::NONE:  break;
     }
+}
+
+// Really drops the Wi-Fi link to demonstrate a network outage; the saved credentials are kept.
+// MQTT must not be closed first: a clean DISCONNECT makes the broker discard the OFFLINE will.
+void WifiManager::toggleWifiLink() {
+    if (netMode_ == NetMode::AP_PORTAL) {
+        Serial.println(F("[WIFI] BOOT ignored: no Wi-Fi network configured (AP mode)"));
+        return;
+    }
+
+    if (linkCutByUser_) {
+        linkCutByUser_ = false;
+        Serial.println(F("[WIFI] BOOT pressed -> reconnecting"));
+        if (!WiFi.reconnect()) Serial.println(F("[WIFI ERROR] Reconnect request failed"));
+        return;
+    }
+
+    linkCutByUser_ = true; // Before disconnecting: the event handler reads it.
+    Serial.println(F("[WIFI] BOOT pressed -> link cut; press again to reconnect"));
+    if (!WiFi.disconnect()) Serial.println(F("[WIFI ERROR] Disconnect request failed"));
+}
+
+void WifiManager::resetWifiConfig() {
+    Serial.println("\n[WIFI RESET] BOOT held 5s -> Clearing NVS WiFi config, reverting to AP Mode...");
+    prefs_.begin("wifi_cfg", false);
+    prefs_.clear();
+    prefs_.end();
+    delay(500);
+    ESP.restart();
 }
 
 String WifiManager::discoverServerViaUDP() {

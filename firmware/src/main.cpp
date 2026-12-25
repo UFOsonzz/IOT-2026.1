@@ -34,6 +34,15 @@ bool handleCryptoCommand(const char* command) {
     return true;
 }
 
+// Queued records exist only in RAM: they are lost on power failure.
+void printMemoryStatus() {
+    Serial.printf("[MEM] queued=%u/%u heap_free=%lu heap_min=%lu largest_block=%lu\n",
+                  static_cast<unsigned>(uxQueueMessagesWaiting(g_telemetryQueue)), TELEMETRY_QUEUE_LEN,
+                  static_cast<unsigned long>(ESP.getFreeHeap()),
+                  static_cast<unsigned long>(ESP.getMinFreeHeap()),
+                  static_cast<unsigned long>(ESP.getMaxAllocHeap()));
+}
+
 // Core 0: Deterministic sensing, I2C HMI, local alarm relay, and cryptographic signing
 void sensingTask(void* pvParameters) {
     uint32_t lastSampleMs = 0;
@@ -76,6 +85,7 @@ void sensingTask(void* pvParameters) {
         if (now - lastStatusMs >= STATUS_LOG_INTERVAL_MS) {
             lastStatusMs = now;
             g_peripherals.printStatus();
+            printMemoryStatus();
         }
 
         vTaskDelay(pdMS_TO_TICKS(10));
