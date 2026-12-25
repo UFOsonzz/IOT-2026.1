@@ -59,6 +59,15 @@ def test_invalid_range_is_rejected(client, queries, path, params):
     assert queries == []
 
 
+def test_gaps_are_filtered_by_time_range(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(main, "find_sequence_gaps", lambda *args: calls.append(args) or {"missing_records": 1})
+    url = "/api/v1/devices/GSP-TRUCK-01/gaps"
+    assert client.get(url, params={"from": "2026-12-24T03:00:00Z"}).json() == {"missing_records": 1}
+    assert calls == [("GSP-TRUCK-01", T0, None)]
+    assert client.get(url, params={"from": "200", "to": "100"}).status_code == 400
+
+
 def test_invalid_cursor_is_rejected(client, queries):
     assert client.get(URL, params={"cursor": "abc"}).status_code == 400
 
@@ -69,8 +78,9 @@ def test_database_error_is_hidden(client, monkeypatch):
 
     monkeypatch.setattr(main, "get_device_telemetry", fail)
     monkeypatch.setattr(main, "iter_device_telemetry", fail)
-    for path in ("", "/export"):
-        response = client.get(URL + path)
+    monkeypatch.setattr(main, "find_sequence_gaps", fail)
+    for url in (URL, URL + "/export", "/api/v1/devices/GSP-TRUCK-01/gaps"):
+        response = client.get(url)
         assert response.status_code == 500 and "secret" not in response.text
 
 

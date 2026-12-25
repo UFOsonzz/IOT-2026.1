@@ -7,7 +7,7 @@ import uuid
 import psycopg2
 import pytest
 
-from app import command_replies, db, status_queries
+from app import command_replies, db, sequence_gaps, status_queries
 
 pytestmark = pytest.mark.skipif(os.getenv("RUN_DB_TESTS") != "1", reason="cần TimescaleDB (RUN_DB_TESTS=1)")
 
@@ -127,6 +127,99 @@ def test_time_range_and_cursor_paginate_without_gaps(device_id):
 def test_audit_failure_does_not_raise(device_id, caplog):
     db.insert_audit_log("X" * 51, device_id, "quá dài", {})
     assert "audit_logs" in caplog.text and audit_events(device_id) == []
+
+
+def test_sensor_state_is_audited_only_on_change(device_id):
+    def sensor_ok():
+        return next(row for row in db.get_devices() if row["device_id"] == device_id)["sensor_ok"]
+
+    assert db.record_sensor_state(device_id, True) is False and sensor_ok() is True
+    assert db.record_sensor_state(device_id, False) is True and sensor_ok() is False
+    assert db.record_sensor_state(device_id, False) is False
+    assert db.record_sensor_state(device_id, True) is True and sensor_ok() is True
+    assert audit_events(device_id) == ["SENSOR_FAULT", "SENSOR_RECOVERED"]
+    assert db.record_sensor_state("NO-SUCH", False) is False and audit_events("NO-SUCH") == []
+
+
+# --- Phát hiện bản ghi bị thiếu ---
+
+@pytest.fixture
+def settled(monkeypatch):
+    """Coi mọi khoảng trống là đã ổn định, không phải chờ đẩy bù."""
+    monkeypatch.setattr(sequence_gaps, "SETTLE_SECONDS", 0)
+
+
+def store(device_id, *indexes, **changes):
+    for index in indexes:
+        db.insert_telemetry(telemetry(device_id, index, **changes))
+
+
+def ranges(device_id, *bounds) -> list[tuple]:
+    items = sequence_gaps.find_sequence_gaps(device_id, *bounds)["items"]
+    return [(gap["first_seq"], gap["last_seq"], gap["missing_count"]) for gap in items]
+
+
+def test_deleted_records_are_reported_with_their_time_window(device_id, settled):
+    store(device_id, 1, 2, 4, 5, 9)
+    result = sequence_gaps.find_sequence_gaps(device_id)
+    assert ranges(device_id) == [(6, 8, 3), (3, 3, 1)]
+    assert (result["gap_count"], result["missing_records"], result["pending_records"]) == (2, 4, 0)
+    newest = result["items"][0]
+    assert (newest["after_ts"], newest["before_ts"]) == tuple(db.parse_timestamp(1_790_000_000 + 10 * i) for i in (5, 9))
+    assert ranges(device_id, None, db.parse_timestamp(1_790_000_050)) == [(3, 3, 1)]
+
+
+def test_audit_is_incomplete_until_the_missing_record_arrives(device_id, settled):
+    store(device_id, 1, 3)
+    audit = sequence_gaps.audit_device_chain(device_id)
+    assert (audit["gsp_compliance_status"], audit["chain_intact"], audit["missing_records"]) == ("INCOMPLETE", False, 1)
+    store(device_id, 2, is_backfill=True)
+    audit = sequence_gaps.audit_device_chain(device_id)
+    assert (audit["gsp_compliance_status"], audit["chain_intact"], audit["missing_records"]) == ("VERIFIED", True, 0)
+
+
+def test_gap_is_pending_while_the_card_may_still_be_syncing(device_id):
+    store(device_id, 1, 5)
+    result = sequence_gaps.find_sequence_gaps(device_id)
+    assert (result["gap_count"], result["missing_records"], result["pending_records"]) == (0, 0, 3)
+    assert result["items"][0]["is_settled"] is False
+    assert sequence_gaps.audit_device_chain(device_id)["gsp_compliance_status"] == "VERIFIED"
+
+
+def test_tampered_record_is_not_missing_but_cannot_hide_or_invent_a_gap(device_id, settled):
+    store(device_id, 1, 2, 5, 6)
+    store(device_id, 3, sig_verified=False)
+    assert ranges(device_id) == [(3, 4, 1)]
+    db.insert_telemetry(telemetry(device_id, 7, seq_no=40, sig_verified=False))
+    store(device_id, 8)
+    assert ranges(device_id) == [(7, 7, 1), (3, 4, 1)]
+    assert sequence_gaps.audit_device_chain(device_id)["gsp_compliance_status"] == "COMPROMISED"
+
+
+def test_changing_data_source_or_restarting_the_counter_is_not_a_gap(device_id, settled):
+    store(device_id, 1, 2)
+    db.insert_telemetry(telemetry(device_id, 3, seq_no=5000))  # Simulator
+    db.insert_telemetry(telemetry(device_id, 4, seq_no=3))     # quay lại mạch thật
+    assert ranges(device_id) == []
+
+
+def test_registering_a_new_key_starts_a_new_numbering(device_id, settled):
+    store(device_id, 1)
+    db.replace_device_public_key(device_id, "NEW", expected_pem="UNREGISTERED")
+    store(device_id, 5000, 5002)
+    assert ranges(device_id) == [(5001, 5001, 1)]
+
+
+def test_gap_crossing_the_start_of_the_window_is_reported(device_id, settled):
+    store(device_id, 1, 3, 9)
+    assert ranges(device_id, db.parse_timestamp(1_790_000_060)) == [(4, 8, 5)]
+
+
+def test_records_stored_out_of_time_order_are_not_missing(device_id, settled):
+    store(device_id, 100, 104)
+    for offset, seq in enumerate((101, 102, 103)):
+        db.insert_telemetry(telemetry(device_id, 80 + offset, seq_no=seq))
+    assert ranges(device_id) == []
 
 
 # --- Truy vấn cho lệnh Telegram ---

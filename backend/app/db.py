@@ -367,6 +367,47 @@ def update_device_status(device_id: str, is_online: bool) -> None:
             conn.close()
 
 
+def record_sensor_state(device_id: str, sensor_ok: bool) -> bool:
+    """
+    Ghi SENSOR_FAULT hoặc SENSOR_RECOVERED vào audit_logs khi trạng thái cảm biến thay đổi.
+    Bản tin status có cờ retain nên cùng một trạng thái có thể đến nhiều lần.
+    Trả về True nếu là thay đổi mới; cảm biến bình thường ngay từ đầu không phải là thay đổi.
+    """
+    event_type = "SENSOR_RECOVERED" if sensor_ok else "SENSOR_FAULT"
+    conn = None
+    try:
+        conn = get_connection()
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT (
+                        SELECT event_type FROM audit_logs
+                        WHERE device_id = d.device_id AND event_type IN ('SENSOR_FAULT', 'SENSOR_RECOVERED')
+                        ORDER BY audit_id DESC
+                        LIMIT 1
+                    ) AS last_event
+                    FROM devices d
+                    WHERE d.device_id = %s;
+                    """,
+                    (device_id,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    logger.warning("Bỏ qua trạng thái cảm biến của thiết bị chưa khai báo: %s", device_id)
+                    return False
+                if (row["last_event"] or "SENSOR_RECOVERED") == event_type:
+                    return False
+                description = "Cam bien hoat dong tro lai" if sensor_ok else "Cam bien mat tin hieu, ngung ghi so do"
+                _insert_audit(
+                    cur, event_type, AUDIT_ACTOR_WORKER, device_id, description, {"sensor_ok": sensor_ok}
+                )
+                return True
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def get_devices() -> list[dict[str, Any]]:
     """
     Lấy danh sách toàn bộ thiết bị từ bảng devices kèm theo thông số đo mới nhất
@@ -390,7 +431,9 @@ def get_devices() -> list[dict[str, Any]]:
             t.bat_v::FLOAT8 AS bat_v,
             t.alert_code,
             t.is_backfill,
-            t.sig_verified
+            t.sig_verified,
+            COALESCE(s.event_type <> 'SENSOR_FAULT', TRUE) AS sensor_ok,
+            s.created_at AS sensor_changed_at
         FROM devices d
         LEFT JOIN LATERAL (
             SELECT
@@ -407,6 +450,13 @@ def get_devices() -> list[dict[str, Any]]:
             ORDER BY tl.ts_rtc DESC
             LIMIT 1
         ) t ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT event_type, created_at
+            FROM audit_logs a
+            WHERE a.device_id = d.device_id AND a.event_type IN ('SENSOR_FAULT', 'SENSOR_RECOVERED')
+            ORDER BY a.audit_id DESC
+            LIMIT 1
+        ) s ON TRUE
         ORDER BY d.device_id ASC;
     """
     conn = None

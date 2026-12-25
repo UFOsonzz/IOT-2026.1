@@ -17,7 +17,8 @@ NOW = datetime(2026, 12, 24, 17, 30, tzinfo=timezone.utc)
 def device(**changes) -> dict:
     return {"device_id": "T1", "device_name": "Xe 1", "temp_min_c": 2.0, "temp_max_c": 8.0, "fw_version": "1.0.0",
             "is_online": True, "last_seen_at": NOW - timedelta(seconds=8), "temp_c": 4.5, "hum_pct": 60.0,
-            "bat_v": 4.1, "latest_ts_rtc": NOW - timedelta(seconds=8), "sig_verified": True, **changes}
+            "bat_v": 4.1, "latest_ts_rtc": NOW - timedelta(seconds=8), "sig_verified": True,
+            "sensor_ok": True, **changes}
 
 
 @pytest.fixture
@@ -62,6 +63,12 @@ def test_status_shows_connection_and_battery(show):
     assert "Offline" in text and "Pin: không có số liệu" in text and "chưa từng" in text
 
 
+def test_sensor_fault_is_shown_next_to_the_stale_reading(show):
+    assert "Cảm biến: 🟢" in show("trangthai", device()) and "mất tín hiệu" not in show("nhietdo", device())
+    assert "Cảm biến: 🔴 Mất tín hiệu" in show("trangthai", device(sensor_ok=False))
+    assert "lần đo cuối cùng" in show("nhietdo", device(sensor_ok=False))
+
+
 def test_recent_alerts_are_listed(monkeypatch):
     alerts = [{"device_id": "T1", "alert_code": code, "temp_c": 1.4, "ts_rtc": NOW} for code in (2, 1, 9)]
     monkeypatch.setattr(command_replies, "get_recent_alerts", lambda limit: alerts[:limit])
@@ -93,11 +100,12 @@ def test_today_follows_vietnam_time(monkeypatch):
 def test_integrity_reports_the_last_tampering(monkeypatch, show):
     monkeypatch.setattr(
         command_replies,
-        "verify_device_chain",
-        lambda device_id: {"total_records": 12, "valid_records": 10, "tampered_records": 2},
+        "audit_device_chain",
+        lambda device_id: {"total_records": 12, "valid_records": 10, "tampered_records": 2, "missing_records": 5},
     )
     monkeypatch.setattr(command_replies, "get_last_tampering", lambda device_id: None)
     text = show("xacthuc", device())
+    assert "bị thiếu (nhảy seq_no): 5" in text
     assert "hợp lệ: 10" in text and "Không qua xác thực: 2" in text and "Chưa phát hiện giả mạo" in text
     event = {"created_at": NOW, "reason": "HASH_MISMATCH", "total": 4}
     monkeypatch.setattr(command_replies, "get_last_tampering", lambda device_id: event)

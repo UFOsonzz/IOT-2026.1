@@ -7,8 +7,9 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Hashable, Optional
 
-from app.alert_messages import late_violation_message
+from app.alert_messages import late_violation_message, sensor_message
 from app.late_violations import LateViolationDigest
+from app.sensor_state import SensorNotice, SensorStateDigest
 from app.telegram_client import TelegramClient, TelegramConfig, TelegramError
 
 logger = logging.getLogger("gsp.telegram")
@@ -51,6 +52,7 @@ class TelegramNotifier:
         self._queue: queue.Queue[_Message] = queue.Queue(maxsize=MAX_QUEUED_MESSAGES)
         self._cooldowns: dict[Hashable, _Cooldown] = {}
         self._late_violations = LateViolationDigest(max(config.cooldown_seconds, 1), clock)
+        self._sensor_states = SensorStateDigest(clock)
         self._lock = threading.Lock()
         self._stopping = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -67,7 +69,7 @@ class TelegramNotifier:
         self._stopping.set()
         if self._thread is not None:
             self._thread.join(timeout=STOP_TIMEOUT_SECONDS)
-        unsent = self._queue.qsize() + len(self._late_violations)
+        unsent = self._queue.qsize() + len(self._late_violations) + len(self._sensor_states)
         if unsent:
             logger.error("Dừng khi còn %d cảnh báo Telegram chưa gửi; xem lại bảng alerts và audit_logs.", unsent)
 
@@ -75,6 +77,11 @@ class TelegramNotifier:
         """Ghi nhận vi phạm gửi trễ; tin tóm tắt được gửi khi đợt đẩy bù kết thúc."""
         if self._config.is_enabled:
             self._late_violations.add(alert)
+
+    def notify_sensor(self, notice: SensorNotice) -> None:
+        """Ghi nhận cảm biến mất tín hiệu hoặc hồi phục; trạng thái cuối cùng luôn được gửi."""
+        if self._config.is_enabled:
+            self._sensor_states.update(notice)
 
     def notify(self, key: Hashable, text: str) -> bool:
         """Đưa tin vào hàng đợi. Trả về False nếu Telegram tắt, đang cooldown hoặc hàng đợi đầy."""
@@ -116,6 +123,8 @@ class TelegramNotifier:
         while not self._stopping.is_set():
             for summary in self._late_violations.pop_ready():
                 self._enqueue((summary.device_id, "LATE_VIOLATION"), late_violation_message(summary))
+            for notice in self._sensor_states.pop_ready():
+                self._enqueue((notice.device_id, "SENSOR"), sensor_message(notice))
             try:
                 message = self._queue.get(timeout=0.5)
             except queue.Empty:
