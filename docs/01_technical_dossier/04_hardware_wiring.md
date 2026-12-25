@@ -58,7 +58,7 @@
 | Vị trí trong ảnh | Linh kiện |
 | :--- | :--- |
 | Bên trái, có đèn đỏ | Đồng hồ DS3231 |
-| Giữa, phía sau | Board ESP32, cấp điện qua USB |
+| Giữa, phía sau | Board ESP32-S3 (N16R8), cấp điện qua USB |
 | Giữa, phía trước | Màn hình OLED, đang hiện trang 1 |
 | Bên phải | Module MicroSD đã cắm thẻ |
 | Phía sau, bên phải | Nút bấm và LED |
@@ -67,9 +67,11 @@
 
 - `Bat : N/A (USB only)`: chưa bật mạch đo pin, đây là trạng thái mặc định.
 - `Alarm: 0`: nhiệt độ trong ngưỡng.
-- `NTP` ở dòng cuối: giờ đang lấy từ Internet. Khi DS3231 đã chỉnh giờ, dòng này ghi `RTC` (xem [cách chỉnh giờ](../04_user_guides/hardware_setup.md#bước-4-chỉnh-giờ-cho-ds3231)).
+- `RTC` ở dòng cuối: giờ đang lấy từ DS3231. Nếu ghi `NTP`, thiết bị đang phải lấy giờ từ Internet vì DS3231 chưa chỉnh giờ hoặc lỏng dây (xem [cách chỉnh giờ](../04_user_guides/hardware_setup.md#bước-4-chỉnh-giờ-cho-ds3231)).
 
-Không thấy cảm biến SHT30/SHT40, relay, còi và pin trong khung hình. Nối các phần này theo bảng ở mục 2 và mục 4. Màu dây trong ảnh không theo quy ước nào, đừng dùng để dò chân.
+Hai dây vàng, cam đi ra khỏi ảnh nối tới Arduino Nano đang giả lập cảm biến SHT40. Nano gắn vào đúng vị trí SDA, SCL của cảm biến thật; cách nối nằm trong [hướng dẫn riêng](../../tools/sht40_emulator/README.md).
+
+Ảnh không có relay, còi và pin. Nối relay, còi theo mục 4. Màu dây trong ảnh không theo quy ước nào, đừng dùng để dò chân.
 
 ---
 

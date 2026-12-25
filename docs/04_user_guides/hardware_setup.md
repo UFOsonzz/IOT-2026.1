@@ -7,7 +7,7 @@ Làm xong bước 1 và 2 trong [README](../../README.md#chạy-thử-trên-máy
 | Linh kiện | Thiếu thì sao |
 | :--- | :--- |
 | ESP32 DevKit (ESP32-WROOM-32) hoặc ESP32-S3 DevKitC-1, cáp USB có dây dữ liệu | Bắt buộc |
-| Cảm biến SHT30 hoặc SHT40 | Bắt buộc, không có thì thiết bị không gửi số liệu |
+| Cảm biến SHT30 hoặc SHT40, hay [Arduino Nano giả lập SHT40](../../tools/sht40_emulator/README.md) | Bắt buộc, không có thì thiết bị không gửi số liệu |
 | Đồng hồ DS3231 kèm pin CR2032 | Phải nối vào mạng có Internet để lấy giờ |
 | Thẻ MicroSD (FAT32) và module đọc thẻ | Mất mạng chỉ giữ được 30 phút số liệu, và mất hết nếu mất điện |
 | Màn hình OLED SSD1306, ba nút bấm, relay và còi | Vẫn đo và gửi được, nhưng không có hiển thị, nút bấm và báo động tại chỗ |

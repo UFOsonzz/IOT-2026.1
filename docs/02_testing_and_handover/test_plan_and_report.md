@@ -2,6 +2,8 @@
 
 Ghi nhận kết quả kiểm thử theo các cấp độ và kịch bản bất lợi.
 
+> **Nguồn nhiệt độ khi thử trên mạch:** Để chủ động tạo mức an toàn, quá nóng và quá lạnh, nhóm dùng Arduino Nano giả lập cảm biến SHT40 qua I2C ([mã nguồn và cách nối](../../tools/sht40_emulator/README.md)). ESP32, đường I2C, thẻ nhớ, chữ ký và đường truyền là thật; giá trị nhiệt độ, độ ẩm là giả lập. Vì vậy các kết quả dưới đây không chứng minh sai số đo của cảm biến (NFR-03).
+
 ---
 
 ## 1. Kết quả kiểm thử 3 cấp độ
