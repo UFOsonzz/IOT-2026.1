@@ -21,6 +21,7 @@ from app.db import (
 )
 from app.mqtt_worker import GSPMqttWorker
 from app.telegram_client import TelegramConfig
+from app.telegram_commands import TelegramCommandBot
 from app.telegram_notifier import TelegramNotifier
 
 logging.basicConfig(
@@ -95,8 +96,11 @@ class UdpDiscoveryProtocol(asyncio.DatagramProtocol):
 async def lifespan(app: FastAPI):
     """Vòng đời ứng dụng: khởi chạy MQTT Worker, UDP Discovery và trình phát WebSocket."""
     loop = asyncio.get_running_loop()
-    notifier = TelegramNotifier(TelegramConfig.from_env())
+    telegram_config = TelegramConfig.from_env()
+    notifier = TelegramNotifier(telegram_config)
     notifier.start()
+    command_bot = TelegramCommandBot(telegram_config)
+    command_bot.start()
     mqtt_worker = GSPMqttWorker(event_queue=mqtt_event_queue, loop=loop, notifier=notifier)
     mqtt_worker.start()
 
@@ -117,6 +121,7 @@ async def lifespan(app: FastAPI):
         broadcaster_task.cancel()
         if udp_transport is not None:
             udp_transport.close()
+        command_bot.stop()
         mqtt_worker.stop()
         notifier.stop()
 

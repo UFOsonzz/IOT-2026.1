@@ -7,7 +7,7 @@ import uuid
 import psycopg2
 import pytest
 
-from app import db
+from app import command_replies, db, status_queries
 
 pytestmark = pytest.mark.skipif(os.getenv("RUN_DB_TESTS") != "1", reason="cần TimescaleDB (RUN_DB_TESTS=1)")
 
@@ -127,3 +127,47 @@ def test_time_range_and_cursor_paginate_without_gaps(device_id):
 def test_audit_failure_does_not_raise(device_id, caplog):
     db.insert_audit_log("X" * 51, device_id, "quá dài", {})
     assert "audit_logs" in caplog.text and audit_events(device_id) == []
+
+
+# --- Truy vấn cho lệnh Telegram ---
+
+def test_temperature_summary_ignores_unverified_and_out_of_range_rows(device_id):
+    readings = [(0, 1.5, True), (1, 2.0, True), (2, 8.0, True), (3, 30.0, False), (4, 9.0, True)]
+    for index, temp, verified in readings:
+        db.insert_telemetry(telemetry(device_id, index, temp_c=temp, sig_verified=verified))
+    low, high = (db.parse_timestamp(1_790_000_000 + 10 * i) for i in (0, 4))
+
+    def summary(from_ts, to_ts):
+        rows = status_queries.get_temperature_summary(from_ts, to_ts)
+        return next(row for row in rows if row["device_id"] == device_id)
+
+    result = summary(low, high)
+    assert (result["readings"], result["unverified"], result["violations"]) == (3, 1, 1)
+    assert (result["min_temp_c"], result["max_temp_c"]) == (1.5, 8.0)
+    assert result["avg_temp_c"] == pytest.approx(11.5 / 3)
+    empty = summary(db.parse_timestamp(1), db.parse_timestamp(2))
+    assert (empty["readings"], empty["unverified"], empty["min_temp_c"]) == (0, 0, None)
+
+
+def test_recent_alerts_are_newest_first(device_id):
+    future = 4_000_000_000  # mới hơn mọi cảnh báo khác trong CSDL
+    for index in (1, 3, 2):
+        db.insert_alert({"device_id": device_id, "seq_no": index, "alert_code": 2, "temp_c": index,
+                         "hum_pct": 60, "ts_rtc": future + index})
+    assert [row["temp_c"] for row in status_queries.get_recent_alerts(2)] == [3.0, 2.0]
+
+
+def test_last_tampering_is_read_from_the_audit_log(device_id):
+    assert status_queries.get_last_tampering(device_id) is None
+    for reason in ("HASH_MISMATCH", "SIGNATURE_INVALID"):
+        db.insert_audit_log("TAMPER_DETECTED", device_id, "x", {"reason": reason})
+    event = status_queries.get_last_tampering(device_id)
+    assert (event["reason"], event["total"]) == ("SIGNATURE_INVALID", 2)
+
+
+def test_every_command_runs_against_the_real_schema(device_id):
+    db.insert_telemetry(telemetry(device_id))
+    now = db.parse_timestamp(1_790_000_000)
+    for name in command_replies.COMMANDS:
+        assert command_replies.build_reply(name, now)
+    assert device_id in command_replies.build_reply("nhietdo", now)

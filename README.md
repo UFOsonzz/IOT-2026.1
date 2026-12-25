@@ -44,6 +44,7 @@ IOT-2026.1/
 │   ├── tests/                                 # Kiểm thử chữ ký, MQTT worker, API, Telegram và SQL
 │   └── app/
 │       ├── alert_messages.py                  # Nội dung tin nhắn Telegram
+│       ├── command_replies.py                 # Nội dung trả lời lệnh tra cứu Telegram
 │       ├── csv_export.py                      # Xuất lịch sử đo ra CSV
 │       ├── db.py                              # Kết nối TimescaleDB, lọc thời gian, phân trang con trỏ, audit_logs
 │       ├── late_violations.py                 # Gộp vi phạm gửi trễ thành một tin tóm tắt
@@ -51,7 +52,9 @@ IOT-2026.1/
 │       ├── mqtt_worker.py                     # MQTT Subscriber (QoS 1)
 │       ├── register_device_key.py             # Lệnh đăng ký public key của thiết bị
 │       ├── signature.py                       # Chuỗi chuẩn hóa, SHA-256 và xác thực ECDSA secp256r1
+│       ├── status_queries.py                  # Truy vấn chỉ đọc cho lệnh tra cứu Telegram
 │       ├── telegram_client.py                 # Cấu hình và lời gọi Telegram Bot API
+│       ├── telegram_commands.py               # Nhận lệnh tra cứu từ Telegram (long polling)
 │       ├── telegram_notifier.py               # Hàng đợi, gộp tin lặp và thử lại
 │       └── telegram_setup.py                  # Lệnh kiểm tra bot, tìm chat ID, gửi tin thử
 ├── docs/
@@ -414,6 +417,21 @@ docker compose exec backend python -m app.telegram_setup
 
 Điện thoại nhận được tin "✅ Hệ thống GSP Cold-Chain đã kết nối Telegram thành công." là đã cấu hình đúng. Sau đó thử cảnh báo thật: nhấn BTN3 trên mạch, hoặc chọn kịch bản `2` (quá nhiệt) và `4` (giả mạo) trong CLI Simulator.
 
+### Lệnh tra cứu
+
+Gửi lệnh cho bot, hoặc gõ `/` để chọn từ menu. Các lệnh chỉ xem dữ liệu, không điều khiển thiết bị.
+
+| Lệnh | Thông tin trả về |
+| :--- | :--- |
+| `/nhietdo` | Nhiệt độ, độ ẩm mới nhất, so với ngưỡng của thiết bị; cảnh báo nếu số liệu cũ hơn 2 phút |
+| `/trangthai` | Online/Offline, lần liên lạc cuối, điện áp pin, phiên bản firmware khai báo trong bảng `devices` |
+| `/canhbao` | 5 cảnh báo nhiệt độ gần nhất |
+| `/homnay` | Nhiệt độ thấp nhất, cao nhất, trung bình và số lần đo ngoài ngưỡng từ 0 giờ (giờ Việt Nam) |
+| `/xacthuc` | Số bản ghi có chữ ký hợp lệ, không hợp lệ và lần nghi giả mạo gần nhất |
+| `/help` | Danh sách lệnh |
+
+Bot chỉ trả lời cuộc trò chuyện `TELEGRAM_CHAT_ID`; nếu đó là nhóm, mọi thành viên đều tra cứu được. Lệnh gửi lúc Backend ngừng quá 5 phút sẽ bị bỏ qua. Mỗi bot chỉ chạy được với một Backend tại một thời điểm.
+
 ### Tần suất gửi
 
 Thiết bị báo động lặp lại mỗi 10 giây trong suốt thời gian vượt ngưỡng. Để không làm phiền người trực, mỗi loại sự cố của một thiết bị chỉ gửi một tin trong 300 giây; tin sau ghi số cảnh báo đã gộp. Khi demo, giảm khoảng này trong `.env` (`TELEGRAM_COOLDOWN_SECONDS=30`) rồi chạy lại `docker compose up -d backend`.
@@ -428,5 +446,5 @@ Thiết bị báo động lặp lại mỗi 10 giây trong suốt thời gian v�
 | `HTTP 400: ... chat not found` | Sai chat ID, hoặc người nhận chưa bấm **Start** với bot |
 | `HTTP 400: ... upgraded to a supergroup chat` | Nhóm đã đổi ID; để trống `TELEGRAM_CHAT_ID` và làm lại bước 3 |
 | `HTTP 403` | Bot bị chặn hoặc bị xóa khỏi nhóm; thêm lại bot |
-| `HTTP 409` khi lấy chat ID | Bot đang được chương trình khác sử dụng; tạo bot riêng cho hệ thống |
+| `HTTP 409` | Bot đang được chương trình hoặc máy khác sử dụng; tắt bên kia hoặc tạo bot riêng cho hệ thống |
 | `Không kết nối được tới Telegram` | Mạng chặn Telegram; đổi mạng hoặc dùng VPN trên máy chạy Docker |

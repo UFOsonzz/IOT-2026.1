@@ -70,7 +70,12 @@ class TelegramClient:
         # Không dùng parse_mode: dữ liệu từ thiết bị được gửi như văn bản thuần, không cần escape.
         self.call("sendMessage", {"chat_id": chat_id, "text": text[:MAX_MESSAGE_CHARS]})
 
-    def call(self, method: str, payload: Optional[dict[str, Any]] = None) -> Any:
+    def call(
+        self,
+        method: str,
+        payload: Optional[dict[str, Any]] = None,
+        timeout: float = REQUEST_TIMEOUT_SECONDS,
+    ) -> Any:
         """Gọi một phương thức Bot API và trả về trường result; ném TelegramError nếu thất bại."""
         request = urllib.request.Request(
             f"{API_BASE_URL}/bot{self._bot_token}/{method}",
@@ -79,7 +84,7 @@ class TelegramClient:
         )
         # "from None" để URL chứa token không lọt vào traceback.
         try:
-            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read())["result"]
         except urllib.error.HTTPError as exc:
             raise _error_from_response(exc) from None
