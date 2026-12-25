@@ -11,6 +11,7 @@ Mỗi máy tự sinh cặp khóa riêng trong tools/keys/ (không đưa lên Git
 import argparse
 import hashlib
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -81,6 +82,26 @@ class DeviceIdentity:
             "sha256_hash": compute_sha256_hex(canonical_str),
             "ecdsa_sig": self.sign_hex(canonical_str),
         }
+
+
+class SequenceCounter:
+    """
+    Số thứ tự bản ghi, lưu ra file để lần chạy sau đếm tiếp như seq_no lưu trong NVS của ESP32.
+    Nếu mỗi lần chạy bắt đầu từ một số khác, máy chủ sẽ hiểu nhầm là thiếu bản ghi.
+    """
+
+    def __init__(self, device_id: str, key_dir: Path = KEY_DIR) -> None:
+        self._path = key_dir / f"{Path(device_id).name}_seq.txt"
+        try:
+            self.last = int(self._path.read_text())
+        except (FileNotFoundError, ValueError):
+            self.last = int(time.time()) % 10000 + 1000
+
+    def next(self) -> int:
+        self.last += 1
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.write_text(str(self.last))
+        return self.last
 
 
 def main() -> None:

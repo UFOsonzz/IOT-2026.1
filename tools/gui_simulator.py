@@ -16,7 +16,7 @@ from typing import Any
 import customtkinter as ctk
 import paho.mqtt.client as mqtt
 
-from device_identity import DeviceIdentity, build_canonical_string
+from device_identity import DeviceIdentity, SequenceCounter, build_canonical_string
 
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
@@ -53,7 +53,8 @@ class ESP32S3GuiSimulator(ctk.CTk):
         self.identity = DeviceIdentity.load_or_create(self.device_id)
         self.broker_host = DEFAULT_BROKER_HOST
         self.broker_port = DEFAULT_BROKER_PORT
-        self.seq_no = int(time.time()) % 10000 + 1000
+        self.sequence = SequenceCounter(self.device_id)
+        self.seq_no = self.sequence.last
 
         self.temp_c = 4.50
         self.hum_pct = 62.50
@@ -593,7 +594,7 @@ class ESP32S3GuiSimulator(ctk.CTk):
     def _on_mqtt_connect(self, client: mqtt.Client, userdata: Any, flags: dict, rc: int) -> None:
         if rc == 0 and self.wifi_enabled and self.mcu_powered:
             self.mqtt_connected = True
-            client.publish(self.topic_status, json.dumps({"state": "ONLINE"}), qos=1, retain=True)
+            client.publish(self.topic_status, json.dumps({"state": "ONLINE", "sensor": "OK"}), qos=1, retain=True)
             self._log_serial("[Core 1] Đã kết nối MQTT Broker -> Đã phát trạng thái ONLINE (Retain=True)!")
             self.after(0, lambda: self.status_badge.configure(text="● MQTT: ONLINE", fg_color="#059669"))
             self.after(0, self._update_oled_display)
@@ -661,7 +662,7 @@ class ESP32S3GuiSimulator(ctk.CTk):
             time.sleep(0.25)
 
     def _execute_sensing_and_send_cycle(self) -> None:
-        self.seq_no += 1
+        self.seq_no = self.sequence.next()
         ts_rtc = int(datetime.now(timezone.utc).timestamp())
 
         noisy_temp = round(self.temp_c + random.uniform(-0.02, 0.02), 2) + 0.0  # Đổi -0.0 thành 0.0
