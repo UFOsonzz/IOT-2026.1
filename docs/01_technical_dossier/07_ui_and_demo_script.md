@@ -24,7 +24,7 @@ Phụ trách: TV3
 | Bước | Thao tác | Hiện tượng trên mạch và giao diện | Trạng thái |
 | :--- | :--- | :--- | :--- |
 | **Bước 1** | Bật Docker và cấp nguồn mạch ESP32 / ESP32-S3 | Thiết bị chuyển `ONLINE`; dữ liệu nhiệt ẩm từ SHT30/SHT40 và timestamp từ DS3231 đẩy lên Web mỗi 10 giây. | Đã hoàn thành |
-| **Bước 2** | Nhấn BTN3 (GPIO25 trên Classic / GPIO15 trên S3) hoặc làm nóng cảm biến | Nhiệt độ vượt 8.0°C, Relay kích hoạt còi và đèn tại chỗ, Web Dashboard nhấp nháy cảnh báo đỏ, điện thoại nhận tin Telegram. | Còi và Web đã hoàn thành; Telegram cần cấu hình bot (README mục 6) |
+| **Bước 2** | Nhấn BTN3 (GPIO25 trên Classic / GPIO15 trên S3) hoặc làm nóng cảm biến | Nhiệt độ vượt 8.0°C, Relay kích hoạt còi và đèn tại chỗ, Web Dashboard nhấp nháy cảnh báo đỏ, điện thoại nhận tin Telegram. | Đã hoàn thành (cấu hình bot theo README mục 6) |
 | **Bước 3** | Nhấn BTN2 (GPIO33 trên Classic / GPIO5 trên S3) | Còi ngắt âm thanh tại chỗ, sự cố cảnh báo vẫn lưu trên Web phục vụ truy xuất. | Đã hoàn thành |
 | **Bước 4** | Nhấn rồi thả ngay nút BOOT để ngắt WiFi của mạch (không giữ 5 giây: sẽ xóa cấu hình WiFi) | Sau khoảng 45 giây (1,5 lần keepalive) Broker phát LWT chuyển trạng thái sang `OFFLINE` trên Web. Trang 2 của OLED hiển thị số byte chờ đồng bộ tăng dần. | Đã kiểm chứng trên mạch thật (nút BOOT: ESP32-S3) |
 | **Bước 5** | Nhấn lại nút BOOT để nối WiFi | Dữ liệu trên thẻ MicroSD tự đẩy bù qua kênh sync, số byte chờ về 0, bảng dữ liệu không thiếu `seq_no`. | Đã kiểm chứng trên mạch thật (nút BOOT: ESP32-S3) |

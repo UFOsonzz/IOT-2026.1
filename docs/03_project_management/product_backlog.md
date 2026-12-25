@@ -1,6 +1,6 @@
 # Product Backlog
 
-> **Cập nhật lần cuối:** 2026-12-24  
+> **Cập nhật lần cuối:** 2026-12-25  
 > **Trạng thái:** ✅ Done | 🔄 In Progress | 📋 Planned | ❌ Blocked  
 > **Ưu tiên (MoSCoW):** **Must** | **Should** | **Could** | **Won't**
 
@@ -49,21 +49,21 @@
 
 | ID | Hạng mục | Mô tả | Ưu tiên | Owner | Nhánh | Trạng thái |
 |:---|:---------|:------|:--------|:------|:------|:-----------|
-| PBI-10 | Telegram Bot cảnh báo | Gửi thông báo khẩn qua HTTPS khi vượt ngưỡng nhiệt hoặc phát hiện giả mạo | **Must** | TV2 | `feat/sprint3-telegram-report` | 🔄 In Progress |
-| PBI-11 | Ghi nhật ký vào audit_logs | Lưu sự kiện tampering, vi phạm ngưỡng và kết nối thiết bị vào bảng `audit_logs` | **Should** | TV2 | `feat/sprint3-telegram-report` | 🔄 In Progress |
-| PBI-12 | API lọc theo thời gian | Bổ sung query params `from` và `to` (ISO 8601) cho endpoint `/telemetry` | **Should** | TV2 | `feat/sprint3-telegram-report` | 🔄 In Progress |
-| PBI-13 | Biểu đồ chuỗi thời gian | Vẽ đồ thị biến thiên nhiệt độ, độ ẩm và điện áp pin theo thời gian thực | **Must** | TV3 | `feat/sprint3-telegram-report` | 🔄 In Progress |
-| PBI-14 | Xuất báo cáo CSV | Cho phép tải về file CSV dữ liệu đã lọc phục vụ thanh tra GSP | **Should** | TV3 | `feat/sprint3-telegram-report` | 🔄 In Progress |
-| PBI-15 | Phân trang và bộ lọc lịch sử | Bổ sung date picker, bộ chọn thiết bị và phân trang con trỏ trên giao diện | **Should** | TV3 | `feat/sprint3-telegram-report` | 🔄 In Progress |
+| PBI-10 | Telegram Bot cảnh báo | Gửi thông báo khẩn qua HTTPS khi vượt ngưỡng nhiệt hoặc phát hiện giả mạo | **Must** | TV2 | `feat/sprint3-telegram-report` | ✅ Done |
+| PBI-11 | Ghi nhật ký vào audit_logs | Lưu sự kiện tampering, vi phạm ngưỡng và kết nối thiết bị vào bảng `audit_logs` | **Should** | TV2 | `feat/sprint3-telegram-report` | ✅ Done |
+| PBI-12 | API lọc theo thời gian | Bổ sung query params `from` và `to` (ISO 8601) cho endpoint `/telemetry` | **Should** | TV2 | `feat/sprint3-telegram-report` | ✅ Done |
+| PBI-13 | Biểu đồ chuỗi thời gian | Vẽ đồ thị biến thiên nhiệt độ, độ ẩm và điện áp pin theo thời gian thực | **Must** | TV3 | `feat/sprint3-telegram-report` | ✅ Done |
+| PBI-14 | Xuất báo cáo CSV | Cho phép tải về file CSV dữ liệu đã lọc phục vụ thanh tra GSP | **Should** | TV3 | `feat/sprint3-telegram-report` | ✅ Done |
+| PBI-15 | Phân trang và bộ lọc lịch sử | Bổ sung date picker, bộ chọn thiết bị và phân trang con trỏ trên giao diện | **Should** | TV3 | `feat/sprint3-telegram-report` | ✅ Done |
 
 ### Sprint 4: Bảo mật hạ tầng và kiểm thử
 
 | ID | Hạng mục | Mô tả | Ưu tiên | Owner | Nhánh | Trạng thái |
 |:---|:---------|:------|:--------|:------|:------|:-----------|
 | PBI-16 | Xác thực Mosquitto | Cấu hình username/password cho MQTT Broker, cập nhật firmware và backend | **Should** | TV2 + TV4 | `feat/infra-security` | 📋 Planned |
-| PBI-17 | Kiểm thử 3 mức | Chạy toàn bộ test plan (Unit, Integration, E2E) theo `test_plan_and_report.md` | **Must** | Cả nhóm | — | 📋 Planned |
-| PBI-18 | Kiểm thử 4 kịch bản bất lợi | Thực nghiệm ADV-01 đến ADV-04 trên phần cứng thực tế và ghi nhận log | **Must** | Cả nhóm | — | 📋 Planned |
-| PBI-19 | Bản tự đánh giá Rubric | Điền điểm tự đánh giá vào `rubric_self_assessment.md` theo tiêu chuẩn môn học | **Must** | TV4 | — | 📋 Planned |
+| PBI-17 | Kiểm thử 3 mức | Chạy toàn bộ test plan (Unit, Integration, E2E) theo `test_plan_and_report.md` | **Must** | Cả nhóm | — | ✅ Done |
+| PBI-18 | Kiểm thử 4 kịch bản bất lợi | Thực nghiệm ADV-01 đến ADV-04 trên phần cứng thực tế và ghi nhận log | **Must** | Cả nhóm | — | ✅ Done |
+| PBI-19 | Bản tự đánh giá Rubric | Điền điểm tự đánh giá vào `rubric_self_assessment.md` theo tiêu chuẩn môn học | **Must** | TV4 | `docs/sprint4-rubric` | ✅ Done |
 
 ### Sprint 5: Vận hành thử 7 ngày
 

@@ -44,13 +44,37 @@ docker compose exec -e RUN_DB_TESTS=1 backend \
 | **Integration Test** | SQL của `audit_logs`, lọc thời gian và phân trang | `pytest` trên TimescaleDB thật (`RUN_DB_TESTS=1`) | **Pass** |
 | **System Test** | Simulator → Mosquitto → Backend → Telegram giả lập | Cảnh báo trực tiếp, gói giả mạo, 40 vi phạm đẩy bù, `alert_code` giả, đổi trạng thái kết nối; máy chủ giả lập trả 429 ở lần gọi đầu | **Pass**: mỗi loại một tin, 40 vi phạm gộp thành một tin tóm tắt, tin trực tiếp tới sau khoảng 0,5 giây |
 | **System Test** | Web Dashboard | Chrome: phân trang, lọc, xuất CSV, màn hình 390px | **Pass** |
-| **System Test** | Tin nhắn tới điện thoại qua bot thật, độ trễ NFR-01 | Nhấn BTN3 trên mạch thật và bấm giờ | Chưa thực hiện, cần bot của nhóm |
+| **System Test** | Tin nhắn tới điện thoại qua bot thật, độ trễ NFR-01 | Mạch thật gửi cảnh báo, bot thật gửi tin | **Pass** ở Sprint 4, xem bảng dưới |
 
 ```bash
 docker compose run --rm --no-deps web npm test
 ```
 
 > Test tích hợp tạo thiết bị `TEST-...` trong CSDL. Chỉ chạy trên CSDL phát triển.
+
+### Kết quả Sprint 4 (2026-12-25, commit `262697d`)
+
+| Cấp độ | Thành phần kiểm thử | Phương pháp | Kết quả |
+| :--- | :--- | :--- | :--- |
+| **Unit Test** | Firmware, gồm ký ECDSA | `run_tests.sh` trong container Debian có mbedTLS 3 | **Pass**: 8/8 chương trình test |
+| **Unit Test** | Web | `vitest` | **Pass**: 10/10 |
+| **Unit + Integration** | Backend | `pytest` với TimescaleDB tạm (`RUN_DB_TESTS=1`) | **Pass**: 118/118, độ phủ 88% |
+| **Integration Test** | REST API | Chạy `06_postman_collection.json` bằng newman | **Pass**: 3 request, 6/6 kiểm tra |
+| **System Test** | Mạch thật tới Web và Telegram | Nhóm chạy trên mạch thật | **Pass** |
+
+Số đo từ CSDL và log Backend, phiên mạch thật từ 00:14 đến 08:52 ngày 2026-12-25 (giờ Việt Nam; mạch tắt khoảng 4 giờ 24 phút trong phiên):
+
+| Chỉ số | Kết quả |
+| :--- | :--- |
+| Bản ghi nhận được / số `seq_no` đã cấp | 1409 / 1438 (98,0%) |
+| Bản ghi đẩy bù từ thẻ nhớ | 161 |
+| Độ trễ từ lúc đo tới CSDL, 1248 bản ghi trực tiếp | Trung vị 1,1 giây; 95% dưới 1,8 giây; lớn nhất 2,3 giây |
+| Độ trễ cảnh báo tới Backend, 9 lần nhiệt độ dưới 2,0°C | 1,0 đến 2,1 giây |
+| Độ trễ cảnh báo tới máy chủ Telegram, 1 lần | Khoảng 3 giây |
+
+`ts_rtc` chỉ có độ phân giải 1 giây nên các độ trễ trên có sai số tới 1 giây.
+
+**Điểm chưa đạt:** thiếu 29 bản ghi liên tiếp (`seq_no` 2225 đến 2253) trong đợt mất mạng 03:00 đến 03:09. Chưa xác định nguyên nhân. Từ `seq_no` 2254 đến hết phiên không thiếu bản ghi nào.
 
 ---
 
@@ -62,3 +86,5 @@ docker compose run --rm --no-deps web npm test
 | **ADV-02** | Khởi động lại máy chủ | Khởi động lại container Backend và TimescaleDB | Không mất gói tin nhờ cơ chế QoS 1 của MQTT | Đã cấu hình và kiểm chứng |
 | **ADV-03** | Dữ liệu bị can thiệp | Sửa giá trị nhiệt độ gói tin trên đường truyền | Backend phát hiện lệch SHA-256, hoặc sai chữ ký ECDSA khi mã băm bị tính lại, gắn cờ `TAMPERED` | Đã kiểm chứng thành công |
 | **ADV-04** | Tải đột biến | Gửi liên tiếp lượng lớn bản tin đồng bộ bù | TimescaleDB tự động khử trùng lặp qua khóa chính kép | Đã kiểm chứng thành công |
+
+So với yêu cầu của môn học (mục 5.2.8) còn hai phần chưa có bằng chứng: bản tin không phải JSON gửi vào Broker (mới có test với giá trị `NaN` và trường quá dài), và nhiều thiết bị gửi cùng lúc (mới thử một thiết bị đẩy bù 400 bản ghi).

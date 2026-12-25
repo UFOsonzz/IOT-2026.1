@@ -103,12 +103,12 @@ Cập nhật kết quả thực tế, sự cố kỹ thuật và kế hoạch th
 
 | PBI | Hạng mục | Trạng thái | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| PBI-10 | Telegram Bot cảnh báo | 🔄 Chờ nghiệm thu | Gửi trên luồng riêng, gộp tin lặp, thử lại khi lỗi mạng; có lệnh kiểm tra cấu hình |
-| PBI-11 | Ghi nhật ký vào `audit_logs` | 🔄 Chờ nghiệm thu | Giả mạo, vi phạm ngưỡng, kết nối và ngắt kết nối |
-| PBI-12 | API lọc theo thời gian | 🔄 Chờ nghiệm thu | `from`, `to` kết hợp được với phân trang con trỏ |
-| PBI-13 | Biểu đồ chuỗi thời gian | 🔄 Chờ nghiệm thu | Ba đồ thị dùng chung trục thời gian, viết bằng SVG, không thêm thư viện |
-| PBI-14 | Xuất báo cáo CSV | 🔄 Chờ nghiệm thu | Backend xuất theo luồng; kiểm tra lại được chữ ký từ file |
-| PBI-15 | Phân trang và bộ lọc lịch sử | 🔄 Chờ nghiệm thu | Chọn thiết bị, khoảng thời gian, số dòng và trang |
+| PBI-10 | Telegram Bot cảnh báo | ✅ Done | Gửi trên luồng riêng, gộp tin lặp, thử lại khi lỗi mạng; có lệnh kiểm tra cấu hình |
+| PBI-11 | Ghi nhật ký vào `audit_logs` | ✅ Done | Giả mạo, vi phạm ngưỡng, kết nối và ngắt kết nối |
+| PBI-12 | API lọc theo thời gian | ✅ Done | `from`, `to` kết hợp được với phân trang con trỏ |
+| PBI-13 | Biểu đồ chuỗi thời gian | ✅ Done | Ba đồ thị dùng chung trục thời gian, viết bằng SVG, không thêm thư viện |
+| PBI-14 | Xuất báo cáo CSV | ✅ Done | Backend xuất theo luồng; kiểm tra lại được chữ ký từ file |
+| PBI-15 | Phân trang và bộ lọc lịch sử | ✅ Done | Chọn thiết bị, khoảng thời gian, số dòng và trang |
 
 ### Giới hạn đã biết
 
@@ -116,7 +116,27 @@ Cập nhật kết quả thực tế, sự cố kỹ thuật và kế hoạch th
 - Kênh `alert` không có chữ ký. Khi Broker còn cho kết nối ẩn danh, kẻ tấn công trong mạng có thể gửi cảnh báo giả cho một thiết bị có thật (RR-09).
 - Cảnh báo đang chờ gửi nằm trên RAM; Backend dừng đột ngột thì tin đó mất, nhưng bảng `alerts` và `audit_logs` vẫn đủ.
 
-### Việc còn lại để nghiệm thu
+### Đánh giá và Kế hoạch tiếp theo
 
-- Cấu hình bot thật, chạy `python -m app.telegram_setup` và đo độ trễ từ lúc vượt ngưỡng tới khi điện thoại nhận tin (NFR-01, ≤ 10 giây).
-- Mở Pull Request, review chéo theo quy trình rồi chuyển PBI-10 đến PBI-15 sang ✅ Done.
+- **Tiến độ:** ✅ Hoàn thành PBI-10 đến PBI-15, nghiệm thu trên mạch thật và bot Telegram thật.
+- **Kế hoạch Sprint 4:** Kiểm thử 3 mức, 4 kịch bản bất lợi, tự chấm rubric và xác thực Mosquitto.
+
+---
+
+## Sprint 4: Bảo mật hạ tầng và kiểm thử
+
+**Cập nhật:** 2026-12-25  
+**Mục tiêu:** Kiểm thử toàn bộ hệ thống, tự chấm theo rubric khi còn thời gian khắc phục.
+
+| PBI | Hạng mục | Trạng thái | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| PBI-16 | Xác thực Mosquitto | 📋 Planned | Broker còn cho kết nối ẩn danh, kênh MQTT chưa mã hóa |
+| PBI-17 | Kiểm thử 3 mức | ✅ Done | Kết quả tại `test_plan_and_report.md` |
+| PBI-18 | Kiểm thử 4 kịch bản bất lợi | ✅ Done | Nhóm chạy trên mạch thật |
+| PBI-19 | Bản tự đánh giá Rubric | ✅ Done | Tự chấm 80/100, xem `rubric_self_assessment.md` |
+
+### Việc rút ra từ bản tự chấm
+
+- Tổng điểm tự chấm là 80/100, trong đó điểm báo cáo và trình bày là tạm tính cho tới Sprint 6.
+- Cần nhật ký công việc và đánh giá chéo để thể hiện đóng góp của từng thành viên, vì trưởng nhóm đang commit thay cả nhóm.
+- PBI-16 và đợt vận hành 7 ngày (PBI-20) quyết định mức điểm của tiêu chí nặng nhất, xây dựng hệ thống (35 điểm).
