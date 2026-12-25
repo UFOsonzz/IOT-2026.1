@@ -26,7 +26,7 @@
 
 ## 4. Hướng dẫn vận hành
 
-1. **Giám sát dữ liệu:** Mở trình duyệt tại `http://localhost:5173`. Trạng thái thiết bị hiển thị `ONLINE`, dữ liệu nhiệt ẩm cập nhật theo thời gian thực.
+1. **Giám sát dữ liệu:** Mở trình duyệt tại `http://localhost:5173`. Trạng thái thiết bị hiển thị `Online`, dữ liệu nhiệt ẩm cập nhật theo thời gian thực.
 2. **Xử lý báo động tại chỗ:** Khi còi kêu do nhiệt độ ra ngoài dải +2.0°C đến +8.0°C, nhấn nút BTN2 (GPIO33 trên Classic / GPIO5 trên S3) để tắt chuông.
 3. **Cấu hình lại WiFi:** Nhấn giữ nút BOOT (GPIO0) trong 5 giây. Kết nối vào mạng `GSP-ESP32-XXXX`, truy cập `http://192.168.4.1` để nhập thông tin mạng mới.
 4. **Đăng ký khóa thiết bị:** Làm một lần cho mỗi mạch, trước khi cấu hình WiFi. Xem [Dựng thiết bị thật, bước 5](../04_user_guides/hardware_setup.md#bước-5-đăng-ký-thiết-bị-với-máy-chủ).
@@ -41,7 +41,7 @@
 
 | Hiện tượng | Nguyên nhân | Cách xử lý |
 | :--- | :--- | :--- |
-| Web báo `OFFLINE` | Mất nguồn hoặc ngắt kết nối WiFi quá 30 giây | Kiểm tra nguồn cấp và điểm phát sóng WiFi |
+| Web báo `Offline` | Mất nguồn hoặc ngắt kết nối WiFi quá 30 giây | Kiểm tra nguồn cấp và điểm phát sóng WiFi |
 | Bản ghi có nhãn đỏ `TAMPERED` | Dữ liệu bị can thiệp trái phép trên đường truyền | Nhấn nút kiểm toán để xác định gói tin bị sửa đổi |
 | Mọi bản ghi đều `TAMPERED`, kể cả khi không bị can thiệp | Chưa đăng ký public key, hoặc Simulator và mạch thật dùng chung `device_id` nhưng khác khóa | Xem log Backend, đăng ký lại khóa của nguồn dữ liệu đang dùng |
 | OLED báo `SD: MISSING` | Thẻ lỏng, sai định dạng hoặc sai dây SPI | Kiểm tra thẻ FAT32 và dây nối; firmware tự thử gắn lại sau 1 giây rồi mỗi 5 giây, lý do lỗi in ra Serial (`[SD ERROR] Mount failed`) |

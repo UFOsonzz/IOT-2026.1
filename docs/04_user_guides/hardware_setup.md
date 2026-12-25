@@ -111,9 +111,9 @@ Với Option 1 và 2:
 3. Bấm **LƯU CẤU HÌNH**, rồi bấm **KHỞI ĐỘNG LẠI**.
 4. Cho máy tính quay về mạng đã chọn.
 
-Mở <http://localhost:5173>. Web hiện `ONLINE` và mỗi 10 giây có một bản ghi `Verified` là xong.
+Mở <http://localhost:5173>. Web hiện `Online` và mỗi 10 giây có một bản ghi `Verified` là xong.
 
-Board vào được Wi-Fi mà web vẫn `OFFLINE` thì kiểm tra tường lửa của máy tính, cần cho phép cổng 1883 (TCP) và 8888 (UDP).
+Board vào được Wi-Fi mà web vẫn `Offline` thì kiểm tra tường lửa của máy tính, cần cho phép cổng 1883 (TCP) và 8888 (UDP).
 
 ## Các nút trên thiết bị
 

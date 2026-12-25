@@ -75,7 +75,7 @@ docker compose up -d --build
 
 Lần đầu sẽ lâu hơn vì Docker phải tải các thành phần về. Chạy xong, kiểm tra bằng `docker compose ps`: phải thấy đủ bốn dòng `gsp-mosquitto`, `gsp-timescaledb`, `gsp-backend`, `gsp-web` ở trạng thái `Up`.
 
-Mở <http://localhost:5173>. Lúc này web báo `OFFLINE` và chưa có số liệu, vì chưa có thiết bị nào gửi.
+Mở <http://localhost:5173>. Lúc này web báo `Offline` và chưa có số liệu, vì chưa có thiết bị nào gửi.
 
 ### Bước 3: Bật thiết bị mô phỏng
 
@@ -97,15 +97,15 @@ Script tự cài thư viện, đăng ký thiết bị với máy chủ rồi m�
 
 ### Bước 4: Kiểm tra kết quả
 
-Quay lại web. Dựng thành công khi trạng thái chuyển sang `ONLINE`, số liệu tự cập nhật và cột cuối của bảng ghi `Verified`.
+Quay lại web. Dựng thành công khi trạng thái chuyển sang `Online`, số liệu tự cập nhật và cột **Chữ ký** của bảng ghi `Verified`.
 
 Sau đó thử từng tình huống trong cửa sổ mô phỏng:
 
 | Bạn làm | Web sẽ hiện |
 | :--- | :--- |
-| Bấm **Vượt ngưỡng** | Thẻ nhiệt độ chuyển đỏ, có khung cảnh báo ở đầu trang |
+| Bấm **Vượt ngưỡng** | Nhiệt độ chuyển đỏ, có khung cảnh báo ở đầu trang |
 | Bấm **Chuẩn Vaccine** | Nhiệt độ về mức an toàn |
-| Tắt **Kết nối Wi-Fi**, chờ một lúc rồi bật lại | `OFFLINE`, sau đó `ONLINE` và các bản ghi bị thiếu được gửi bù |
+| Tắt **Kết nối Wi-Fi**, chờ một lúc rồi bật lại | `Offline`, sau đó `Online` và các bản ghi bị thiếu được gửi bù |
 | Bấm **Bắn 1 gói MITM Tampered ngay** | Thêm một bản ghi nhãn đỏ `TAMPERED` |
 | Trên web, bấm **Kiểm toán chuỗi chữ ký GSP** | Số bản ghi hợp lệ và số bản ghi bị sửa |
 
