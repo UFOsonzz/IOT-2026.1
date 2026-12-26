@@ -31,8 +31,8 @@ Mọi cảnh báo nằm trong một khối ở đầu trang, việc nặng nhấ
 | Bước | Thao tác | Hiện tượng trên mạch và giao diện | Trạng thái |
 | :--- | :--- | :--- | :--- |
 | **Bước 1** | Bật Docker và cấp nguồn mạch ESP32 / ESP32-S3 | Thiết bị chuyển `Online`; dữ liệu nhiệt ẩm từ SHT30/SHT40 và timestamp từ DS3231 đẩy lên Web mỗi 10 giây. | Đã hoàn thành |
-| **Bước 2** | Nhấn BTN3 (GPIO25 trên Classic / GPIO15 trên S3) hoặc làm nóng cảm biến | Nhiệt độ vượt 8.0°C, Relay kích hoạt còi và đèn tại chỗ, Web Dashboard hiện cảnh báo đỏ, điện thoại nhận tin Telegram. | Web và Telegram đã kiểm chứng trên mạch thật (cấu hình bot theo [hướng dẫn Telegram](../04_user_guides/telegram_setup.md)). Mạch trong ảnh chưa lắp relay và còi |
-| **Bước 3** | Nhấn BTN2 (GPIO33 trên Classic / GPIO5 trên S3) | Còi ngắt âm thanh tại chỗ, sự cố cảnh báo vẫn lưu trên Web phục vụ truy xuất. | Đã có trong firmware; cần lắp relay và còi để trình diễn |
+| **Bước 2** | Nhấn BTN3 (GPIO25 trên Classic / GPIO15 trên S3) hoặc làm nóng cảm biến | Nhiệt độ vượt 8.0°C, đèn LED mô phỏng còi sáng tại chỗ, Web Dashboard hiện cảnh báo đỏ, điện thoại nhận tin Telegram. | Web và Telegram đã kiểm chứng trên mạch thật (cấu hình bot theo [hướng dẫn Telegram](../04_user_guides/telegram_setup.md)). |
+| **Bước 3** | Nhấn BTN2 (GPIO33 trên Classic / GPIO5 trên S3) | Đèn LED mô phỏng còi tắt, sự cố cảnh báo vẫn lưu trên Web phục vụ truy xuất. | Đã hoàn thành |
 | **Bước 4** | Nhấn rồi thả ngay nút BOOT để ngắt WiFi của mạch (không giữ 5 giây: sẽ xóa cấu hình WiFi) | Sau khoảng 45 giây (1,5 lần keepalive) Broker phát LWT chuyển trạng thái sang `Offline` trên Web. Trang 2 của OLED hiển thị số byte chờ đồng bộ tăng dần. | Đã kiểm chứng trên mạch thật (nút BOOT: ESP32-S3) |
 | **Bước 5** | Nhấn lại nút BOOT để nối WiFi | Dữ liệu trên thẻ MicroSD tự đẩy bù qua kênh sync, số byte chờ về 0, bảng dữ liệu không thiếu `seq_no`. | Đã kiểm chứng trên mạch thật (nút BOOT: ESP32-S3) |
 | **Bước 6** | CLI Simulator, chọn `4`: sửa nhiệt độ trong gói tin | Backend phát hiện lệch SHA-256, gắn nhãn đỏ `TAMPERED`, ghi `TAMPER_DETECTED` vào `audit_logs` và báo Telegram. | Đã hoàn thành |

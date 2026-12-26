@@ -15,7 +15,7 @@ Ghi nhận kết quả kiểm thử theo các cấp độ và kịch bản bất
 | **Unit Test** | Lọc rung phím Debounce | Bắt cạnh tín hiệu, lọc nhiễu 35ms, chống lặp khi giữ phím | Nhận diện đúng sự kiện nhấn đơn | **Pass** |
 | **Unit Test** | Khóa dữ liệu bất biến TimescaleDB | Thao tác UPDATE và DELETE trên bảng `telemetry_logs` | CSDL từ chối, trả về lỗi SQLSTATE 42501 | **Pass** |
 | **Integration Test** | Điểm cuối REST API | Chạy kiểm thử tự động `06_postman_collection.json` | 100% request trả về mã 200 OK | **Pass** |
-| **System Test** | Mạch phần cứng đến Web Dashboard | Mạch thật ESP32 / ESP32-S3 gửi dữ liệu qua MQTT lên Web | Hiển thị thời gian thực, còi hú kích hoạt khi vượt ngưỡng | **Pass** |
+| **System Test** | Mạch phần cứng đến Web Dashboard | Mạch thật ESP32 / ESP32-S3 gửi dữ liệu qua MQTT lên Web | Hiển thị thời gian thực, báo động tại chỗ kích hoạt khi vượt ngưỡng (đèn LED mô phỏng relay và còi) | **Pass** |
 
 ### Kết quả Sprint 2 (2026-12-24)
 

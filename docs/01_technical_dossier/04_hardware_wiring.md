@@ -71,7 +71,7 @@
 
 Hai dây vàng, cam đi ra khỏi ảnh nối tới Arduino Nano đang giả lập cảm biến SHT40. Nano gắn vào đúng vị trí SDA, SCL của cảm biến thật; cách nối nằm trong [hướng dẫn riêng](../../tools/sht40_emulator/README.md).
 
-Ảnh không có relay, còi và pin. Nối relay, còi theo mục 4. Màu dây trong ảnh không theo quy ước nào, đừng dùng để dò chân.
+Ảnh không có pin. Nhóm có sẵn relay và còi nhưng dùng đèn LED mô phỏng để mạch đỡ cồng kềnh; bản dùng thật nối theo mục 4. Màu dây trong ảnh không theo quy ước nào, đừng dùng để dò chân.
 
 ---
 
@@ -95,6 +95,8 @@ GPIO26 (Classic) / GPIO7 (S3) ---- IN relay
 - Relay và còi lấy điện từ nguồn 5V riêng. Lấy chung nguồn với board có thể làm sụt áp và khởi động lại ESP32.
 - Kiểm tra: nhấn BTN3 hoặc gõ `TEST` trong Serial Monitor. Relay phải đóng và còi kêu trong 15 giây; BTN2 tắt còi.
 - Còi kêu ngay khi vừa cấp điện thường là do chưa đọc được cảm biến. Xem lại dây SDA, SCL.
+
+Chỉ cần thử nghiệm thì dùng đèn LED thay relay và còi: chân IN relay ở trên, điện trở 220Ω đến 1kΩ, LED, GND. Đèn sáng khi báo động, BTN2 tắt đèn. Không cần sửa firmware.
 
 > Sơ đồ này vẽ theo thông số linh kiện trong danh mục vật tư, chưa có ảnh lắp thực tế để đối chiếu. Kiểm tra ký hiệu trên module của bạn trước khi cấp điện.
 

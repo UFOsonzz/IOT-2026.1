@@ -29,7 +29,7 @@
 ## 4. Hướng dẫn vận hành
 
 1. **Giám sát dữ liệu:** Mở trình duyệt tại `http://localhost:5173`. Trạng thái thiết bị hiển thị `Online`, dữ liệu nhiệt ẩm cập nhật theo thời gian thực.
-2. **Xử lý báo động tại chỗ:** Khi còi kêu do nhiệt độ ra ngoài dải +2.0°C đến +8.0°C, nhấn nút BTN2 (GPIO33 trên Classic / GPIO5 trên S3) để tắt chuông.
+2. **Xử lý báo động tại chỗ:** Khi còi kêu do nhiệt độ ra ngoài dải +2.0°C đến +8.0°C, nhấn nút BTN2 (GPIO33 trên Classic / GPIO5 trên S3) để tắt chuông. Mạch mẫu dùng đèn LED thay còi: đèn sáng khi báo động và tắt khi nhấn BTN2.
 3. **Cấu hình lại WiFi:** Nhấn giữ nút BOOT (GPIO0) trong 5 giây. Kết nối vào mạng `GSP-ESP32-XXXX`, truy cập `http://192.168.4.1` để nhập thông tin mạng mới.
 4. **Đăng ký khóa thiết bị:** Làm một lần cho mỗi mạch, trước khi cấu hình WiFi. Xem [Dựng thiết bị thật, bước 5](../04_user_guides/hardware_setup.md#bước-5-đăng-ký-thiết-bị-với-máy-chủ).
 5. **Lấy thẻ MicroSD để đối chiếu:** Ngắt nguồn mạch rồi rút thẻ. File `gsp_buffer.csv` chứa mọi bản ghi phát sinh khi mất mạng, kể cả bản ghi đã đồng bộ. Không sửa hoặc xóa `gsp_sync.txt`.

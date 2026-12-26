@@ -10,7 +10,7 @@ Làm xong bước 1 và 2 trong [README](../../README.md#chạy-thử-trên-máy
 | Cảm biến SHT30 hoặc SHT40, hay [Arduino Nano giả lập SHT40](../../tools/sht40_emulator/README.md) | Bắt buộc, không có thì thiết bị không gửi số liệu |
 | Đồng hồ DS3231 kèm pin CR2032 | Phải nối vào mạng có Internet để lấy giờ |
 | Thẻ MicroSD (FAT32) và module đọc thẻ | Mất mạng chỉ giữ được 30 phút số liệu, và mất hết nếu mất điện |
-| Màn hình OLED SSD1306, ba nút bấm, relay và còi | Vẫn đo và gửi được, nhưng không có hiển thị, nút bấm và báo động tại chỗ |
+| Màn hình OLED SSD1306, ba nút bấm, relay và còi | Vẫn đo và gửi được, nhưng không có hiển thị, nút bấm và báo động tại chỗ. Khi thử nghiệm có thể [thay relay và còi bằng đèn LED](../01_technical_dossier/04_hardware_wiring.md#4-nối-relay-và-còi) |
 | Pin 18650 và mạch sạc | Mất điện là thiết bị tắt. Repo chưa có sơ đồ cấp điện từ pin, nên khi dựng lại cứ cấp điện qua USB |
 
 Giá và thông số nằm trong [danh mục vật tư](../01_technical_dossier/02_bom_hardware_selection.md).

@@ -117,7 +117,7 @@ Dùng xong thì tắt bằng `docker compose down`. Số liệu vẫn được g
 
 ![Mạch ESP32 lắp trên breadboard và đang đo](docs/images/device_assembled.jpg)
 
-*Breadboard trên là thiết bị ESP32-S3. Breadboard dưới là Arduino Nano đóng vai cảm biến: vặn biến trở để đổi nhiệt độ khi thử nghiệm.*
+*Breadboard trên là thiết bị ESP32-S3. Breadboard dưới là Arduino Nano đóng vai cảm biến: vặn biến trở để đổi nhiệt độ khi thử nghiệm. Đèn LED trên mạch mô phỏng còi báo động.*
 
 Tối thiểu cần một board ESP32 hoặc ESP32-S3 và cảm biến SHT30 hoặc SHT40. Chưa có cảm biến, hoặc muốn tự chỉnh nhiệt độ để thử cảnh báo, thì dùng [Arduino Nano giả lập SHT40](tools/sht40_emulator/README.md) như trong ảnh. Bản đầy đủ có thêm đồng hồ thời gian thực, màn hình, thẻ nhớ, còi và pin dự phòng, tổng khoảng 535.000 đồng ([danh sách mua](docs/01_technical_dossier/02_bom_hardware_selection.md)).
 
