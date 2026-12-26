@@ -2,7 +2,9 @@
 
 Phụ trách: TV4 | Ngày chấm: 2026-12-25 | Phiên bản: commit `262697d`
 
-Chấm theo rubric 100 điểm tại mục 5.4.1, slide chương 5 học phần IT4735. Bốn tiêu chí đầu và tiêu chí làm việc nhóm chấm theo hiện trạng. Riêng báo cáo và trình bày là điểm tạm tính, vì báo cáo, slide và video được lên lịch ở Sprint 6.
+Chấm theo rubric 100 điểm tại mục 5.4.1, slide chương 5 học phần IT4735. Bốn tiêu chí đầu và tiêu chí làm việc nhóm chấm theo hiện trạng. Riêng báo cáo và trình bày là điểm tạm tính, vì khi chấm chưa có báo cáo, slide và video.
+
+> **Cập nhật 2026-12-26:** báo cáo và video demo đã xong (PBI-23, PBI-24). Phần căn cứ bên dưới đã bổ sung kết quả mới; điểm số giữ nguyên, nhóm chưa chấm lại.
 
 ---
 
@@ -41,13 +43,13 @@ Thang mức: Xuất sắc 85–100%, Đạt yêu cầu 65–84%, Cần cải thi
 
 ### Kiểm thử: 8/10
 
-- **Đã có:** Kiểm thử 3 mức, phần lớn chạy tự động: 118 test Backend (độ phủ 88%), 10 test Web, 8 chương trình test firmware và 6 kiểm tra API. Đã thử 4 kịch bản bất lợi ([test_plan_and_report.md](test_plan_and_report.md)).
-- **Còn thiếu:** Nhật ký vận hành thử còn trống. Chưa thử bản tin không phải JSON và nhiều thiết bị gửi cùng lúc. NFR-03, NFR-04 chưa đo. Một đợt mất mạng thiếu 29 bản ghi, chưa rõ nguyên nhân.
+- **Đã có:** Kiểm thử 3 mức, phần lớn chạy tự động: 137 test Backend (độ phủ 90%), 19 test Web, 8 chương trình test firmware và 6 kiểm tra API. Đã thử 4 kịch bản bất lợi ([test_plan_and_report.md](test_plan_and_report.md)).
+- **Còn thiếu:** Nhật ký vận hành thử còn trống. Chưa thử bản tin không phải JSON và nhiều thiết bị gửi cùng lúc. NFR-03, NFR-04 chưa đo.
 
 ### Báo cáo và trình bày: 11/15 (tạm tính)
 
-- **Đã có:** Bảy trong tám thành phần hồ sơ kỹ thuật, gồm bảng chân kết nối và nhật ký 16 lỗi kèm bài học. Có kịch bản demo 8 bước.
-- **Còn thiếu:** Thành phần thứ bảy mới có kịch bản demo, chưa có ảnh chụp giao diện. Báo cáo, slide và video dự phòng làm ở Sprint 6 (PBI-23, PBI-24). Điểm này giả định các phần đó hoàn thành đúng kế hoạch và sẽ chấm lại khi xong.
+- **Đã có:** Bảy trong tám thành phần hồ sơ kỹ thuật, gồm bảng chân kết nối và nhật ký 16 lỗi kèm bài học. Có kịch bản demo 10 bước, [báo cáo 51 trang](../05_final_report/final_report.pdf) kèm ảnh giao diện và [video demo](https://drive.google.com/drive/folders/10hPGyCS2yaN1mbGYFDPPzhpIhZmluPCI) quay trên mạch thật.
+- **Còn thiếu:** Slide chưa có trong kho mã. Cần chấm lại tiêu chí này sau khi chốt slide.
 
 ### Làm việc nhóm: 4/5
 
@@ -64,8 +66,8 @@ Xếp theo mức ảnh hưởng tới điểm.
 | :--- | :--- | :--- | :--- |
 | Bật mật khẩu và TLS cho Mosquitto, cập nhật firmware và Backend | Xây dựng, Thiết kế | PBI-16 (hiện chỉ có mật khẩu, cần bổ sung TLS) | TV2, TV4 |
 | Chạy liên tục 7 ngày, ghi nhật ký và ba chỉ tiêu tin cậy | Xây dựng, Kiểm thử | PBI-20, PBI-21 | Cả nhóm |
-| Viết báo cáo, làm slide, chụp giao diện, quay video demo | Báo cáo | PBI-23, PBI-24 | TV4, TV3 |
+| Chốt slide, chấm lại tiêu chí báo cáo và trình bày | Báo cáo | Chưa có | TV4, TV3 |
 | Lập nhật ký công việc từng thành viên, phiếu đánh giá chéo (mẫu 5.7.4) và biên bản họp; từ nay ghi tên người làm trong commit (`Co-authored-by`) | Làm việc nhóm | Chưa có | Cả nhóm |
-| Tìm nguyên nhân thiếu 29 bản ghi, thử bản tin sai định dạng và nhiều thiết bị | Kiểm thử | Chưa có | TV1, TV4 |
+| Thử bản tin sai định dạng và nhiều thiết bị | Kiểm thử | Chưa có | TV1, TV4 |
 | Thêm bảng so sánh vi điều khiển và cảm biến | Thiết kế | Chưa có | TV1 |
 | Phỏng vấn ít nhất một người dùng, ghi nguồn số liệu kinh tế | Bài toán | Chưa có | TV4 |

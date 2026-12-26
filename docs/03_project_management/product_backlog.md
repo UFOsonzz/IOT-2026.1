@@ -1,6 +1,6 @@
 # Product Backlog
 
-> **Cập nhật lần cuối:** 2026-12-25  
+> **Cập nhật lần cuối:** 2026-12-26  
 > **Trạng thái:** ✅ Done | 🔄 In Progress | 📋 Planned | ❌ Blocked  
 > **Ưu tiên (MoSCoW):** **Must** | **Should** | **Could** | **Won't**
 
@@ -77,8 +77,8 @@
 | ID | Hạng mục | Mô tả | Ưu tiên | Owner | Nhánh | Trạng thái |
 |:---|:---------|:------|:--------|:------|:------|:-----------|
 | PBI-22 | Kiểm thử bàn giao chéo | Nhóm khác dựng lại hệ thống độc lập theo README để kiểm chứng tính tái lập | **Must** | Cả nhóm | — | 📋 Planned |
-| PBI-23 | Báo cáo hoàn chỉnh | Tổng hợp toàn bộ hồ sơ kỹ thuật thành báo cáo đồ án | **Must** | TV4 | — | 📋 Planned |
-| PBI-24 | Video demo dự phòng | Ghi hình demo E2E đề phòng sự cố mạng khi thuyết trình | **Should** | Cả nhóm | — | 📋 Planned |
+| PBI-23 | Báo cáo hoàn chỉnh | Tổng hợp toàn bộ hồ sơ kỹ thuật thành [báo cáo đồ án](../05_final_report/final_report.pdf) | **Must** | TV4 | `feat/sprint6-web-redesign` | ✅ Done |
+| PBI-24 | Video demo dự phòng | [Video demo E2E](https://drive.google.com/drive/folders/10hPGyCS2yaN1mbGYFDPPzhpIhZmluPCI) trên mạch thật, đề phòng sự cố mạng khi thuyết trình | **Should** | Cả nhóm | — | ✅ Done |
 | PBI-25 | Thu hồi mật khẩu mặc định | Đổi mật khẩu CSDL và MQTT sang chuẩn bảo mật trước khi bàn giao | **Must** | TV4 | — | 📋 Planned |
 
 ---

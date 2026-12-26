@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.late_violations import LateSummary
+from app.sensor_state import SensorNotice
 from app.signature import SignatureStatus
 
 VIETNAM_TIME = timezone(timedelta(hours=7))
@@ -45,6 +46,20 @@ def late_violation_message(summary: LateSummary) -> str:
         f"Nhiệt độ: {summary.min_temp_c:.2f}°C đến {summary.max_temp_c:.2f}°C",
         f"Đo từ: {format_local_time(summary.first_ts)}",
         f"Đến: {format_local_time(summary.last_ts)}",
+    ])
+
+
+def sensor_message(notice: SensorNotice) -> str:
+    if notice.sensor_ok:
+        title, note = "✅ CẢM BIẾN HOẠT ĐỘNG TRỞ LẠI", "Thiết bị đã tiếp tục ghi số đo."
+    else:
+        title = "🔌 MẤT TÍN HIỆU CẢM BIẾN"
+        note = "Thiết bị không đo được nhiệt độ. Kiểm tra dây và nguồn của cảm biến."
+    return "\n".join([
+        title,
+        f"Thiết bị: {notice.device_id}",
+        f"Thời điểm: {format_local_time(notice.changed_at)}",
+        note,
     ])
 
 

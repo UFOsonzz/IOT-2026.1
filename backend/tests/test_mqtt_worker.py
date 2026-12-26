@@ -18,9 +18,12 @@ def worker(monkeypatch, device_key):
     monkeypatch.setattr(mqtt_worker, "insert_telemetry", lambda record: saved.append(record) or True)
     monkeypatch.setattr(mqtt_worker, "is_telemetry_stored", lambda record: False)
     monkeypatch.setattr(mqtt_worker, "insert_alert", lambda record: 1)
+    monkeypatch.setattr(mqtt_worker, "update_device_status", lambda *args: None)
+    monkeypatch.setattr(mqtt_worker, "record_sensor_state", lambda *args: True)
     audits = []
     monkeypatch.setattr(mqtt_worker, "insert_audit_log", lambda *args: audits.append(args))
     instance = mqtt_worker.GSPMqttWorker(event_queue=MagicMock(), loop=MagicMock(), notifier=MagicMock())
+    instance.loop.is_closed.return_value = False
     instance.saved = saved
     instance.audits = audits
     return instance
@@ -149,3 +152,39 @@ def test_alert_is_still_sent_when_database_is_down_but_not_for_unknown_device(wo
     monkeypatch.setattr(mqtt_worker, "insert_alert", fail(psycopg2.OperationalError("down")))
     send_alert(worker)
     assert worker.notifier.notify.call_count == 1
+
+
+def send_status(worker, **payload) -> dict:
+    topic = "gsp/v1/GSP-TRUCK-01/status"
+    worker._on_message(None, None, SimpleNamespace(topic=topic, payload=json.dumps(payload).encode()))
+    return worker.loop.call_soon_threadsafe.call_args.args[1]["data"]
+
+
+def test_sensor_fault_reaches_dashboard_and_telegram(worker):
+    event = send_status(worker, state="ONLINE", sensor="ERROR")
+    assert event["is_online"] is True and event["sensor_ok"] is False
+    notice, = worker.notifier.notify_sensor.call_args.args
+    assert (notice.device_id, notice.sensor_ok) == ("GSP-TRUCK-01", False)
+
+
+@pytest.mark.parametrize("payload", [{"state": "OFFLINE"}, {"state": "ONLINE"}, {"state": "ONLINE", "sensor": "???"}])
+def test_status_without_sensor_field_keeps_the_known_state(worker, payload):
+    assert send_status(worker, **payload)["sensor_ok"] is None
+    assert not worker.notifier.notify_sensor.called
+
+
+def test_retained_sensor_state_is_not_notified_again(worker, monkeypatch):
+    monkeypatch.setattr(mqtt_worker, "record_sensor_state", lambda *args: False)
+    send_status(worker, state="ONLINE", sensor="ERROR")
+    assert not worker.notifier.notify_sensor.called
+
+
+def test_sensor_fault_is_still_sent_when_database_is_down(worker, monkeypatch):
+    def fail(*args):
+        raise psycopg2.OperationalError("down")
+
+    monkeypatch.setattr(mqtt_worker, "record_sensor_state", fail)
+    send_status(worker, state="ONLINE", sensor="OK")
+    assert not worker.notifier.notify_sensor.called
+    send_status(worker, state="ONLINE", sensor="ERROR")
+    assert worker.notifier.notify_sensor.call_count == 1

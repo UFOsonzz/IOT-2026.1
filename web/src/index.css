@@ -1,5 +1,68 @@
 @import "tailwindcss";
 
-body {
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+/* Font để sẵn trong repo để giao diện không phụ thuộc Internet khi demo. */
+@font-face {
+  font-family: "Archivo";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./assets/fonts/archivo-vietnamese-wght-normal.woff2") format("woff2");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301,
+    U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "Archivo";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./assets/fonts/archivo-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@theme {
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+
+  --color-ground: #edf3f5;
+  --color-panel: #ffffff;
+  --color-ink: #10262f;
+  --color-muted: #4b626c;
+  --color-line: #d3dfe3;
+  --color-shell: #0d3b47;
+  --color-shell-soft: #b9d3da;
+  --color-accent: #0b6678;
+
+  /* Màu trạng thái, chỉ dùng khi có ý nghĩa tốt/xấu. */
+  --color-safe: #17704a;
+  --color-safe-soft: #e0f2e8;
+  --color-warn: #8a4700;
+  --color-warn-soft: #fdf0dc;
+  --color-danger: #b01f1a;
+  --color-danger-soft: #fde9e7;
+
+  /* Ba màu đã kiểm tra độ phân biệt cho người mù màu trên nền trắng. */
+  --color-series-temp: #2a78d6;
+  --color-series-hum: #e76624;
+  --color-series-bat: #00a888;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    accent-color: var(--color-accent);
+  }
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+  }
+  ::selection {
+    background: #bfe0e8;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
 }

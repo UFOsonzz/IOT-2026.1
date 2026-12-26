@@ -26,4 +26,4 @@ Phụ trách chính: TV4
 | **Sprint 3** | Nhánh `feat/sprint3-telegram-report`: Telegram Bot, `audit_logs`, lọc thời gian, biểu đồ và xuất CSV | TV2, TV3 | `[x] Đã hoàn thành` |
 | **Sprint 4** | Kiểm thử 3 mức, thực nghiệm 4 kịch bản bất lợi và tự chấm điểm Rubric | Cả nhóm | `[ ] Đang thực hiện, còn PBI-16` |
 | **Sprint 5** | Vận hành hệ thống liên tục 7 ngày, ghi nhật ký và tính 3 chỉ tiêu độ tin cậy | Cả nhóm | `[ ] Kế hoạch` |
-| **Sprint 6** | Kiểm thử bàn giao chéo với nhóm khác, hoàn tất báo cáo và bảo vệ đồ án | Cả nhóm | `[ ] Kế hoạch` |
+| **Sprint 6** | Kiểm thử bàn giao chéo với nhóm khác, hoàn tất báo cáo và bảo vệ đồ án | Cả nhóm | `[ ] Đang thực hiện, đã xong báo cáo và video demo, còn PBI-22, PBI-25` |

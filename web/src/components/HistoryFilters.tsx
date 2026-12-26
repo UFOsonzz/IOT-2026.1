@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Radio, Search } from "lucide-react";
-import type { Device } from "../types";
+import { Download } from "lucide-react";
 import { downloadCsv, NO_RANGE, type TimeRange } from "../lib/api";
 import { toLocalInput } from "../lib/time";
 
@@ -10,45 +9,77 @@ const PRESETS = [
   { label: "24 giờ", hours: 24 },
   { label: "7 ngày", hours: 24 * 7 },
 ];
-export const PAGE_SIZES = [50, 100, 200, 500];
 
-const FIELD =
-  "bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 [color-scheme:dark]";
+const FIELD = "rounded-md border border-line bg-panel px-2.5 py-1.5 text-sm text-ink hover:border-muted";
 const BUTTON =
-  "flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer disabled:opacity-50 disabled:cursor-default";
-const PLAIN = "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200";
+  "flex items-center gap-2 rounded-md border border-line bg-panel px-3.5 py-1.5 text-sm font-semibold transition-colors hover:border-muted disabled:opacity-50 disabled:hover:border-line";
+
+interface SegmentProps {
+  label: string;
+  isActive: boolean;
+  onClick: () => void;
+  isExpanded?: boolean;
+}
+
+function Segment({ label, isActive, onClick, isExpanded }: SegmentProps) {
+  return (
+    <button
+      type="button"
+      aria-pressed={isActive}
+      aria-expanded={isExpanded}
+      onClick={onClick}
+      className={`rounded-md px-2 py-1.5 sm:px-3 text-sm font-medium whitespace-nowrap transition-colors ${
+        isActive ? "bg-accent text-white" : "text-muted hover:text-ink"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
 
 interface Props {
-  devices: Device[];
   deviceId: string;
   range: TimeRange;
   isLive: boolean;
-  pageSize: number;
-  onDeviceChange: (deviceId: string) => void;
   onApply: (range: TimeRange) => void;
   onLive: () => void;
-  onPageSizeChange: (size: number) => void;
 }
 
-export function HistoryFilters(props: Props) {
-  const { devices, deviceId, range, isLive, pageSize } = props;
+export function HistoryFilters({ deviceId, range, isLive, onApply, onLive }: Props) {
   const [draft, setDraft] = useState<TimeRange>(range);
+  /** Số giờ của nút chọn nhanh đang áp dụng; null khi khoảng thời gian do người dùng tự nhập. */
+  const [presetHours, setPresetHours] = useState<number | null>(null);
+  const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => setDraft(range), [range]);
 
-  const deviceIds = devices.map((d) => d.device_id);
-  const options = deviceIds.includes(deviceId) ? deviceIds : [deviceId, ...deviceIds];
+  const hasRange = Boolean(range.from || range.to);
   const isDraftApplied = draft.from === range.from && draft.to === range.to;
 
-  const apply = (next: TimeRange) => {
-    if (next.from && next.to && next.from > next.to) {
+  const selectLive = () => {
+    setError(null);
+    setDraft(NO_RANGE);
+    setIsCustomOpen(false);
+    onLive();
+  };
+
+  const selectPreset = (hours: number) => {
+    setError(null);
+    setPresetHours(hours);
+    setIsCustomOpen(false);
+    onApply({ from: toLocalInput(new Date(Date.now() - hours * HOUR_MS)), to: "" });
+  };
+
+  const applyCustom = () => {
+    if (draft.from && draft.to && draft.from > draft.to) {
       setError("Thời điểm bắt đầu phải trước thời điểm kết thúc");
       return;
     }
     setError(null);
-    props.onApply(next);
+    setPresetHours(null);
+    onApply(draft);
   };
 
   const exportCsv = async () => {
@@ -64,83 +95,25 @@ export function HistoryFilters(props: Props) {
   };
 
   return (
-    <section className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          apply(draft);
-        }}
-      >
-        <label className="flex flex-col gap-1 text-xs text-slate-400">
-          Thiết bị
-          <select className={FIELD} value={deviceId} onChange={(e) => props.onDeviceChange(e.target.value)}>
-            {options.map((id) => (
-              <option key={id}>{id}</option>
-            ))}
-          </select>
-        </label>
-
-        <button
-          type="button"
-          onClick={() => {
-            setError(null);
-            setDraft(NO_RANGE);
-            props.onLive();
-          }}
-          aria-pressed={isLive}
-          className={`${BUTTON} ${isLive ? "bg-cyan-950 border-cyan-600 text-cyan-200" : PLAIN}`}
-        >
-          <Radio className="w-3.5 h-3.5" />
-          Trực tiếp
-        </button>
-        {PRESETS.map(({ label, hours }) => (
-          <button
-            key={label}
-            type="button"
-            className={`${BUTTON} ${PLAIN}`}
-            onClick={() => apply({ from: toLocalInput(new Date(Date.now() - hours * HOUR_MS)), to: "" })}
-          >
-            {label}
-          </button>
-        ))}
-
-        <label className="flex flex-col gap-1 text-xs text-slate-400">
-          Từ
-          <input
-            type="datetime-local"
-            className={FIELD}
-            value={draft.from}
-            onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Khoảng thời gian" className="flex rounded-lg bg-ground p-1 max-sm:w-full max-sm:justify-between sm:gap-1">
+          <Segment label="Trực tiếp" isActive={isLive} onClick={selectLive} />
+          {PRESETS.map(({ label, hours }) => (
+            <Segment
+              key={hours}
+              label={label}
+              isActive={hasRange && presetHours === hours}
+              onClick={() => selectPreset(hours)}
+            />
+          ))}
+          <Segment
+            label="Tùy chọn"
+            isActive={hasRange && presetHours === null}
+            isExpanded={isCustomOpen}
+            onClick={() => setIsCustomOpen((open) => !open)}
           />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-slate-400">
-          Đến
-          <input
-            type="datetime-local"
-            className={FIELD}
-            value={draft.to}
-            onChange={(e) => setDraft({ ...draft, to: e.target.value })}
-          />
-        </label>
-        <button type="submit" disabled={isDraftApplied} className={`${BUTTON} ${PLAIN}`}>
-          <Search className="w-3.5 h-3.5" />
-          Lọc
-        </button>
-
-        <label className="flex flex-col gap-1 text-xs text-slate-400">
-          Số dòng
-          <select
-            className={FIELD}
-            value={pageSize}
-            onChange={(e) => props.onPageSizeChange(Number(e.target.value))}
-          >
-            {PAGE_SIZES.map((size) => (
-              <option key={size}>{size}</option>
-            ))}
-          </select>
-        </label>
-
+        </div>
         <button
           type="button"
           onClick={exportCsv}
@@ -150,17 +123,49 @@ export function HistoryFilters(props: Props) {
               ? "Tải mọi bản ghi trong khoảng thời gian đang chọn, không chỉ trang đang xem"
               : "Bấm Lọc trước khi xuất"
           }
-          className={`${BUTTON} lg:ml-auto bg-cyan-600 hover:bg-cyan-500 border-cyan-600 text-white`}
+          className={BUTTON}
         >
-          <Download className="w-3.5 h-3.5" />
-          {exporting ? "Đang xuất..." : range.from || range.to ? "Xuất CSV" : "Xuất CSV toàn bộ"}
+          <Download className="size-4" />
+          {exporting ? "Đang xuất..." : hasRange ? "Xuất CSV" : "Xuất CSV toàn bộ"}
         </button>
-      </form>
+      </div>
+
+      {isCustomOpen && (
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyCustom();
+          }}
+        >
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Từ
+            <input
+              type="datetime-local"
+              className={FIELD}
+              value={draft.from}
+              onChange={(event) => setDraft({ ...draft, from: event.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm text-muted">
+            Đến
+            <input
+              type="datetime-local"
+              className={FIELD}
+              value={draft.to}
+              onChange={(event) => setDraft({ ...draft, to: event.target.value })}
+            />
+          </label>
+          <button type="submit" disabled={isDraftApplied} className={BUTTON}>
+            Lọc
+          </button>
+        </form>
+      )}
       {error && (
-        <p role="alert" className="text-xs text-rose-300">
+        <p role="alert" className="text-sm font-medium text-danger">
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }

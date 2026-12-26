@@ -1,126 +1,166 @@
-import { CheckCircle2, HardDriveDownload, XCircle } from "lucide-react";
-import type { TelemetryRecord } from "../types";
+import { Fragment, useState } from "react";
+import { ChevronDown, FileWarning, HardDriveDownload, ShieldAlert, ShieldCheck } from "lucide-react";
+import type { SequenceGap, TelemetryRecord } from "../types";
+import { gapBefore, gapRange } from "../lib/gaps";
+import { tempLevel, type TempLimits } from "../lib/status";
 import { formatTimestamp } from "../lib/time";
+
+const COLUMN_COUNT = 7;
+const CELL = "px-1.5 py-2.5 first:pl-4 last:pr-3 sm:px-3 sm:first:pl-5 sm:last:pr-5 md:first:pl-7 md:last:pr-7";
 
 interface Props {
   records: TelemetryRecord[];
+  gaps: SequenceGap[];
   loading: boolean;
-  tempMin: number;
-  tempMax: number;
+  limits: TempLimits;
   emptyText: string;
 }
 
-function shortenHash(hash: string): string {
-  if (!hash || hash.length < 16) return hash || "—";
-  return `${hash.slice(0, 10)}...${hash.slice(-8)}`;
+function GapRow({ gap }: { gap: SequenceGap }) {
+  return (
+    <tr className={gap.is_settled ? "bg-warn-soft text-warn" : "text-muted"}>
+      <td colSpan={COLUMN_COUNT} className={`${CELL} font-semibold`}>
+        <FileWarning className="mr-2 inline size-4" />
+        {gap.is_settled
+          ? `Thiếu ${gap.missing_count} bản ghi: ${gapRange(gap)}`
+          : `Đang chờ đẩy bù ${gap.missing_count} bản ghi: ${gapRange(gap)}`}
+      </td>
+    </tr>
+  );
 }
 
-export function TelemetryTable({ records, loading, tempMin, tempMax, emptyText }: Props) {
+function DetailRow({ record, id }: { record: TelemetryRecord; id: string }) {
+  const fields = [
+    { label: "Mã băm SHA-256", value: record.sha256_hash || "—", isCode: true },
+    { label: "Chữ ký ECDSA", value: record.ecdsa_sig || "—", isCode: true },
+    { label: "Độ ẩm", value: `${Number(record.hum_pct).toFixed(2)}%` },
+    { label: "Pin dự phòng", value: record.bat_v > 0 ? `${Number(record.bat_v).toFixed(2)} V` : "Chưa đo" },
+    { label: "Kênh truyền", value: record.is_backfill ? "Đẩy bù từ thẻ nhớ" : "Trực tiếp" },
+    { label: "Máy chủ nhận lúc", value: formatTimestamp(record.received_at) },
+  ];
   return (
-    <div className={`overflow-auto max-h-[36rem] transition-opacity ${loading ? "opacity-60" : ""}`}>
-      <table className="w-full text-left border-collapse text-xs md:text-sm">
-        <thead>
-          <tr className="sticky top-0 bg-slate-950 text-slate-400 border-b border-slate-800 uppercase text-[11px] tracking-wider">
-            <th className="py-3 px-4">Seq No</th>
-            <th className="py-3 px-4">Thời gian</th>
-            <th className="py-3 px-4">Kênh truyền</th>
-            <th className="py-3 px-4">Nhiệt độ</th>
-            <th className="py-3 px-4">Độ ẩm</th>
-            <th className="py-3 px-4">Pin 18650</th>
-            <th className="py-3 px-4">Mã băm SHA-256</th>
-            <th className="py-3 px-4">Xác thực ECDSA</th>
+    <tr id={id} className="bg-ground">
+      <td colSpan={COLUMN_COUNT} className="px-5 py-4 md:px-7">
+        <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+          {fields.map(({ label, value, isCode }) => (
+            <Fragment key={label}>
+              <dt className="text-muted">{label}</dt>
+              <dd className={isCode ? "font-mono text-xs leading-5 break-all" : ""}>{value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </td>
+    </tr>
+  );
+}
+
+interface RecordRowProps {
+  record: TelemetryRecord;
+  limits: TempLimits;
+  detailId: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}
+
+function RecordRow({ record, limits, detailId, isOpen, onToggle }: RecordRowProps) {
+  const isViolation = tempLevel(record.temp_c, record.alert_code, limits) !== "ok";
+  return (
+    <tr
+      onClick={onToggle}
+      className={`cursor-pointer transition-colors ${record.sig_verified ? "hover:bg-ground" : "bg-danger-soft"}`}
+    >
+      <td className={`${CELL} font-medium`}>#{record.seq_no}</td>
+      <td className={`${CELL} sm:whitespace-nowrap`}>{formatTimestamp(record.ts_iso || record.ts_rtc)}</td>
+      <td className={`${CELL} text-right whitespace-nowrap ${isViolation ? "font-semibold text-danger" : ""}`}>
+        {Number(record.temp_c).toFixed(2)}°C
+      </td>
+      <td className={`${CELL} hidden text-right sm:table-cell`}>{Number(record.hum_pct).toFixed(2)}%</td>
+      <td className={`${CELL} hidden md:table-cell md:pl-10`}>
+        {record.is_backfill ? (
+          <span className="flex items-center gap-1.5 font-medium text-warn">
+            <HardDriveDownload className="size-4" />
+            Đẩy bù từ thẻ nhớ
+          </span>
+        ) : (
+          <span className="text-muted">Trực tiếp</span>
+        )}
+      </td>
+      <td className={CELL}>
+        {record.sig_verified ? (
+          <span className="flex items-center gap-1.5 text-safe">
+            <ShieldCheck className="size-4" />
+            <span className="max-sm:sr-only">Verified</span>
+          </span>
+        ) : (
+          <span className="flex w-fit items-center gap-1.5 rounded-md bg-danger px-1.5 py-0.5 font-semibold text-white max-sm:text-xs sm:px-2">
+            <ShieldAlert className="size-4 max-sm:hidden" />
+            TAMPERED
+          </span>
+        )}
+      </td>
+      <td className={`${CELL} text-right`}>
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? detailId : undefined}
+          aria-label={`Chi tiết bản ghi #${record.seq_no}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle();
+          }}
+          className="rounded p-1 align-middle text-muted hover:text-ink"
+        >
+          <ChevronDown className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+export function TelemetryTable({ records, gaps, loading, limits, emptyText }: Props) {
+  const [openKey, setOpenKey] = useState<string | null>(null);
+
+  return (
+    <div className={`max-h-[36rem] overflow-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
+      <table className="w-full border-collapse text-left text-sm tabular-nums">
+        <thead className="sticky top-0 bg-panel text-muted shadow-[inset_0_-1px_0_var(--color-line)]">
+          <tr className="[&>th]:font-medium">
+            <th className={CELL}>Bản ghi</th>
+            <th className={CELL}>Thời gian</th>
+            <th className={`${CELL} text-right`}>Nhiệt độ</th>
+            <th className={`${CELL} hidden text-right sm:table-cell`}>Độ ẩm</th>
+            <th className={`${CELL} hidden md:table-cell md:pl-10`}>Kênh truyền</th>
+            <th className={CELL}>Chữ ký</th>
+            <th className={CELL}>
+              <span className="sr-only">Chi tiết</span>
+            </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-800/80">
-          {loading && records.length === 0 ? (
+        <tbody className="divide-y divide-line">
+          {records.length === 0 ? (
             <tr>
-              <td
-                colSpan={8}
-                className="py-10 text-center text-slate-400"
-              >
-                Đang tải dữ liệu từ TimescaleDB...
-              </td>
-            </tr>
-          ) : records.length === 0 ? (
-            <tr>
-              <td
-                colSpan={8}
-                className="py-10 text-center text-slate-400"
-              >
-                {emptyText}
+              <td colSpan={COLUMN_COUNT} className="px-5 py-12 text-center text-muted">
+                {loading ? "Đang tải dữ liệu..." : emptyText}
               </td>
             </tr>
           ) : (
-            records.map((row) => {
-              const rowTempViolation =
-                row.temp_c > tempMax ||
-                row.temp_c < tempMin ||
-                row.alert_code > 0;
-
+            records.map((record) => {
+              const key = `${record.device_id}-${record.seq_no}-${record.ts_rtc}`;
+              const detailId = `chi-tiet-${record.seq_no}`;
+              const gap = gapBefore(record, gaps);
+              const isOpen = openKey === key;
               return (
-                <tr
-                  key={`${row.device_id}-${row.seq_no}-${row.ts_rtc}`}
-                  className={`hover:bg-slate-800/50 transition ${
-                    !row.sig_verified
-                      ? "bg-rose-950/30"
-                      : rowTempViolation
-                      ? "bg-red-950/20"
-                      : ""
-                  }`}
-                >
-                  <td className="py-3 px-4 font-mono font-semibold text-cyan-300">
-                    #{row.seq_no}
-                  </td>
-                  <td className="py-3 px-4 text-slate-200 whitespace-nowrap">
-                    {formatTimestamp(row.ts_iso || row.ts_rtc)}
-                  </td>
-                  <td className="py-3 px-4">
-                    {row.is_backfill ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-600/40">
-                        <HardDriveDownload className="w-3 h-3" />
-                        AUTO-SYNC (SD)
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-600/30">
-                        REALTIME
-                      </span>
-                    )}
-                  </td>
-                  <td
-                    className={`py-3 px-4 font-bold ${
-                      rowTempViolation
-                        ? "text-red-400"
-                        : "text-emerald-300"
-                    }`}
-                  >
-                    {Number(row.temp_c).toFixed(2)}°C
-                  </td>
-                  <td className="py-3 px-4 text-sky-300">
-                    {Number(row.hum_pct).toFixed(2)}%
-                  </td>
-                  <td className="py-3 px-4 text-slate-300">
-                    {row.bat_v > 0 ? `${Number(row.bat_v).toFixed(2)}V` : "—"}
-                  </td>
-                  <td
-                    className="py-3 px-4 font-mono text-xs text-slate-400"
-                    title={row.sha256_hash}
-                  >
-                    {shortenHash(row.sha256_hash)}
-                  </td>
-                  <td className="py-3 px-4">
-                    {row.sig_verified ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Verified
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-600/30 text-rose-200 border border-rose-500 animate-pulse">
-                        <XCircle className="w-3.5 h-3.5" />
-                        TAMPERED
-                      </span>
-                    )}
-                  </td>
-                </tr>
+                <Fragment key={key}>
+                  <RecordRow
+                    record={record}
+                    limits={limits}
+                    detailId={detailId}
+                    isOpen={isOpen}
+                    onToggle={() => setOpenKey(isOpen ? null : key)}
+                  />
+                  {isOpen && <DetailRow record={record} id={detailId} />}
+                  {gap && <GapRow gap={gap} />}
+                </Fragment>
               );
             })
           )}

@@ -27,7 +27,7 @@ Phụ trách: TV1
 | 3 | Màn hình OLED SSD1306 0.96 inch | 128x64, giao tiếp I2C | 1 | 30.000 | 30.000 | Hiển thị thông số tại chỗ |
 | 4 | Module MicroSD + RTC DS3231 | SPI (SD) + I2C (DS3231 kèm pin CR2032) | 1 | 100.000 | 100.000 | Lưu đệm offline tối thiểu 7 ngày |
 | 5 | Module Relay 1 kênh 5V | Kích mức HIGH, có diode chống ngược | 1 | 25.000 | 25.000 | Cách ly tải còi hú khỏi vi điều khiển |
-| 6 | Còi hú 5V và đèn báo | Nguồn 5V DC, âm lượng lớn | 1 | 20.000 | 20.000 | Cảnh báo tức thời tại hiện trường |
+| 6 | Còi hú 5V và đèn báo | Nguồn 5V DC, âm lượng lớn | 1 | 20.000 | 20.000 | Cảnh báo tức thời tại hiện trường. Mạch mẫu dùng đèn LED mô phỏng relay và còi cho gọn |
 | 7 | Mạch sạc và pin Li-ion 18650 | Dung lượng ≥ 2600mAh, mạch boost 5V | 1 | 100.000 | 100.000 | Duy trì hoạt động ≥ 8 giờ khi mất điện |
 | 8 | Linh kiện phụ | Vỏ hộp IP65, 3 nút bấm, trở, tụ | 1 | 50.000 | 50.000 | Đấu nối và bảo vệ mạch |
 | **Tổng** | | | | | **535.000** | |

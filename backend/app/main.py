@@ -17,9 +17,9 @@ from app.db import (
     get_devices,
     iter_device_telemetry,
     parse_timestamp,
-    verify_device_chain,
 )
 from app.mqtt_worker import GSPMqttWorker
+from app.sequence_gaps import audit_device_chain, find_sequence_gaps
 from app.telegram_client import TelegramConfig
 from app.telegram_commands import TelegramCommandBot
 from app.telegram_notifier import TelegramNotifier
@@ -258,14 +258,31 @@ def api_export_device_telemetry(
     )
 
 
+@app.get("/api/v1/devices/{device_id}/gaps")
+def api_get_sequence_gaps(
+    device_id: str,
+    from_time: Optional[str] = FROM_QUERY,
+    to_time: Optional[str] = TO_QUERY,
+):
+    """
+    Các khoảng seq_no bị thiếu trong khoảng [from, to]: bản ghi bị xóa khỏi thẻ nhớ hoặc mất trước khi kịp lưu.
+    """
+    from_ts, to_ts = _parse_time_range(from_time, to_time)
+    try:
+        return jsonable_encoder(find_sequence_gaps(device_id, from_ts, to_ts))
+    except Exception as exc:
+        logger.error("Lỗi tìm bản ghi bị thiếu của thiết bị %s: %s", device_id, exc)
+        raise HTTPException(status_code=500, detail="Không thể kiểm tra bản ghi bị thiếu") from exc
+
+
 @app.get("/api/v1/devices/{device_id}/verify-chain")
 def api_verify_device_chain(device_id: str):
     """
     Kiểm tra tính toàn vẹn chữ ký số (SHA-256 + ECDSA) của toàn bộ chuỗi bản ghi thuộc thiết bị.
-    Trả về tổng số bản ghi hợp lệ (sig_verified = true) và bị giả mạo (sig_verified = false).
+    Trả về tổng số bản ghi hợp lệ (sig_verified = true), bị giả mạo (sig_verified = false) và bị thiếu (nhảy seq_no).
     """
     try:
-        verification_result = verify_device_chain(device_id=device_id)
+        verification_result = audit_device_chain(device_id)
         return jsonable_encoder(verification_result)
     except Exception as exc:
         logger.error("Lỗi kiểm tra chuỗi chữ ký của thiết bị %s: %s", device_id, exc)

@@ -82,18 +82,29 @@ void OfflineBuffer::begin() {
 }
 
 void OfflineBuffer::maintain() {
-    if (!ready_ && millis() - lastMountMs_ >= SD_REMOUNT_MS) mount();
+    if (!ready_ && millis() - lastMountMs_ >= remountDelayMs_) mount();
 }
 
 bool OfflineBuffer::mount() {
-    lastMountMs_ = millis();
-    ready_ = SD.begin(PIN_SD_CS, SPI, SD_SPI_HZ) && prepareJournal();
+    const uint32_t startMs = millis();
+    const bool cardFound = SD.begin(PIN_SD_CS, SPI, SD_SPI_HZ);
+    ready_ = cardFound && prepareJournal();
+    workedSinceMount_ = false;
+    readFailures_ = 0;
     if (ready_) {
+        failedMounts_ = 0;
         Serial.printf("[SD] Ready | journal=%lu bytes, unsynced=%lu bytes\n",
                       static_cast<unsigned long>(size_), static_cast<unsigned long>(pendingBytes()));
     } else {
         SD.end();
+        Serial.printf("[SD ERROR] Mount failed (attempt %lu, %lu ms): %s\n",
+                      static_cast<unsigned long>(++failedMounts_),
+                      static_cast<unsigned long>(millis() - startMs),
+                      cardFound ? "journal unusable" : "card not responding or not FAT32");
     }
+    // Timed from the end of the attempt: a slow failure must not leave Core 1 only remounting.
+    lastMountMs_ = millis();
+    remountDelayMs_ = SD_REMOUNT_MS;
     return ready_;
 }
 
@@ -149,8 +160,17 @@ void OfflineBuffer::loadOffset() {
 void OfflineBuffer::fail(const char* reason) {
     Serial.printf("[SD ERROR] %s; card unmounted, retrying\n", reason);
     ready_ = false;
-    lastMountMs_ = millis();
     SD.end();
+    lastMountMs_ = millis();
+    // The quick retry is only for a card that was working, so a dying one cannot loop on it.
+    remountDelayMs_ = workedSinceMount_ ? SD_FIRST_REMOUNT_MS : SD_REMOUNT_MS;
+}
+
+bool OfflineBuffer::shouldRetryRead() {
+    if (++readFailures_ >= SD_READ_ATTEMPTS) return false;
+    Serial.printf("[SD] Read failed at byte %lu (%u/%u); retrying\n",
+                  static_cast<unsigned long>(offset_), readFailures_, SD_READ_ATTEMPTS);
+    return true;
 }
 
 bool OfflineBuffer::append(const TelemetryPacket& pkt) {
@@ -176,6 +196,7 @@ bool OfflineBuffer::append(const TelemetryPacket& pkt) {
         return false;
     }
     size_ = newSize;
+    workedSinceMount_ = true;
     return true;
 }
 
@@ -202,7 +223,8 @@ OfflineBuffer::ReadResult OfflineBuffer::peek(TelemetryPacket& out) {
 
     File file = SD.open(JOURNAL_PATH, FILE_READ);
     if (!file || !file.seek(offset_)) {
-        fail("Journal read failed");
+        if (shouldRetryRead()) return ReadResult::IO_ERROR;
+        fail("Journal cannot be opened");
         return ReadResult::IO_ERROR;
     }
 
@@ -214,6 +236,8 @@ OfflineBuffer::ReadResult OfflineBuffer::peek(TelemetryPacket& out) {
             file.close();
             if (reachedEnd) return ReadResult::EMPTY; // Torn last line on a write-protected card.
 
+            // Not counted as stuck: only failures that survive a remount may skip a sector.
+            if (shouldRetryRead()) return ReadResult::IO_ERROR;
             stuckReads_ = (offset_ == stuckOffset_) ? stuckReads_ + 1 : 1;
             stuckOffset_ = offset_;
             if (stuckReads_ >= SD_MAX_READ_RETRIES) {
@@ -225,6 +249,8 @@ OfflineBuffer::ReadResult OfflineBuffer::peek(TelemetryPacket& out) {
         }
         if (gsp::decodeTelemetryCsv(line, out)) {
             peekedEnd_ = offset_ + consumed;
+            readFailures_ = 0;
+            workedSinceMount_ = true;
             file.close();
             return ReadResult::RECORD;
         }
@@ -249,7 +275,7 @@ void OfflineBuffer::commit() {
 bool OfflineBuffer::saveOffset() {
     if (!ready_) return false;
     if (offset_ == savedOffset_) return true;
-    if (saveFailed_ && millis() - lastSaveFailMs_ < SD_REMOUNT_MS) return false;
+    if (saveFailed_ && millis() - lastSaveFailMs_ < SD_OFFSET_RETRY_MS) return false;
 
     char text[16];
     const int len = snprintf(text, sizeof(text), "%lu\n", static_cast<unsigned long>(offset_));

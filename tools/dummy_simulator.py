@@ -2,12 +2,14 @@
 """
 GSP Cold-Chain IoT - Edge Device & Attack Scenario Simulator
 Giả lập thiết bị biên ESP32-S3-WROOM-1-N16R8 phục vụ kiểm thử End-to-End (Walking Skeleton).
-Hỗ trợ đầy đủ 5 kịch bản (kịch bản 4 có thêm biến thể kẻ tấn công tự tính lại SHA-256):
+Hỗ trợ đầy đủ 7 kịch bản (kịch bản 4 có thêm biến thể kẻ tấn công tự tính lại SHA-256):
   1. Telemetry chuẩn GSP (+2.0°C .. +8.0°C) kèm băm SHA-256 & chữ ký ECDSA secp256r1 thật.
   2. Vi phạm ngưỡng nhiệt độ GSP (> 8.0°C) bắn đồng thời kênh telemetry và alert.
   3. Đẩy bù dữ liệu Offline từ thẻ MicroSD (kênh sync) & kiểm tra chống trùng lặp (Idempotency).
   4. Tấn công sửa đổi gói tin trên đường truyền (Man-in-the-Middle) để test phát hiện TAMPERED.
   5. Giả lập mất kết nối/ngắt nguồn để kiểm tra bản tin trạng thái ONLINE/OFFLINE (LWT).
+  6. Rút cảm biến khi thiết bị vẫn kết nối để kiểm tra cảnh báo mất tín hiệu cảm biến.
+  7. Xóa bản ghi trên thẻ nhớ trước khi đẩy bù để kiểm tra phát hiện nhảy seq_no.
 """
 
 import argparse
@@ -21,11 +23,12 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
-from device_identity import DeviceIdentity, build_canonical_string, compute_sha256_hex
+from device_identity import DeviceIdentity, SequenceCounter, build_canonical_string, compute_sha256_hex
 
 DEFAULT_BROKER_HOST = os.getenv("MQTT_BROKER_HOST", "localhost")
 DEFAULT_BROKER_PORT = int(os.getenv("MQTT_BROKER_PORT", "1883"))
 DEFAULT_DEVICE_ID = os.getenv("DEVICE_ID", "GSP-TRUCK-01")
+DELETED_RECORDS = 3
 
 
 class GSPEdgeSimulator:
@@ -34,7 +37,8 @@ class GSPEdgeSimulator:
         self.port = port
         self.device_id = device_id
         self.identity = DeviceIdentity.load_or_create(device_id)
-        self.seq_no = int(time.time()) % 10000 + 1000
+        self.sequence = SequenceCounter(device_id)
+        self.seq_no = self.sequence.last
         self.bat_v = 4.12
 
         self.topic_telemetry = f"gsp/v1/{self.device_id}/telemetry"
@@ -64,7 +68,7 @@ class GSPEdgeSimulator:
     def _on_connect(self, client: mqtt.Client, userdata: Any, flags: dict, rc: int) -> None:
         if rc == 0:
             print(f"[MQTT] Đã kết nối tới Broker {self.host}:{self.port} (Thiết bị: {self.device_id})")
-            online_payload = json.dumps({"state": "ONLINE"})
+            online_payload = json.dumps({"state": "ONLINE", "sensor": "OK"})
             client.publish(self.topic_status, payload=online_payload, qos=1, retain=True)
             print(f"[STATUS] Đã phát bản tin trạng thái ONLINE (Retain=True) lên {self.topic_status}")
         else:
@@ -94,7 +98,7 @@ class GSPEdgeSimulator:
         if seq_override is not None:
             seq = seq_override
         else:
-            self.seq_no += 1
+            self.seq_no = self.sequence.next()
             seq = self.seq_no
 
         ts_rtc = ts_override if ts_override is not None else int(datetime.now(timezone.utc).timestamp())
@@ -228,10 +232,39 @@ class GSPEdgeSimulator:
 
     def toggle_status(self, state: str) -> None:
         """Kịch bản 5: Giả lập chuyển đổi trạng thái ONLINE / OFFLINE (LWT)."""
-        payload = json.dumps({"state": state.upper()})
+        status = {"state": state.upper()}
+        if status["state"] == "ONLINE":
+            status["sensor"] = "OK"
+        payload = json.dumps(status)
         info = self.client.publish(self.topic_status, payload=payload, qos=1, retain=True)
         info.wait_for_publish()
         print(f"[STATUS] Đã cập nhật trạng thái thiết bị sang: {state.upper()}")
+
+
+    def set_sensor(self, is_ok: bool) -> None:
+        """Kịch bản 6: Cảm biến bị rút hoặc cắm lại trong khi thiết bị vẫn kết nối."""
+        sensor = "OK" if is_ok else "ERROR"
+        payload = json.dumps({"state": "ONLINE", "sensor": sensor})
+        info = self.client.publish(self.topic_status, payload=payload, qos=1, retain=True)
+        info.wait_for_publish()
+        print(f"[SENSOR] Đã báo trạng thái cảm biến: {sensor}")
+
+    def send_with_deleted_records(self) -> None:
+        """
+        Kịch bản 7: Kẻ gian xóa các dòng đo quá nhiệt trên thẻ nhớ. Những dòng còn lại có chữ ký hợp lệ,
+        chỉ seq_no bị nhảy tố cáo việc này.
+        """
+        self.send_normal_telemetry()
+        first_deleted = self.seq_no + 1
+        for _ in range(DELETED_RECORDS):
+            time.sleep(1.1)  # Thiết bị ghi tối đa một bản ghi mỗi giây.
+            self.create_signed_payload(temp_c=12.0, hum_pct=70.0, alert_code=1)
+        time.sleep(1.1)
+        self.send_normal_telemetry()
+        print(
+            f"[ATTACK SIMULATED] Đã xóa #{first_deleted}–#{first_deleted + DELETED_RECORDS - 1} khỏi thẻ nhớ "
+            "-> Dashboard báo thiếu bản ghi sau khoảng 30-40 giây!"
+        )
 
 
 def run_auto_demo(sim: GSPEdgeSimulator, interval: float) -> None:
@@ -269,12 +302,15 @@ def run_interactive_menu(sim: GSPEdgeSimulator, interval: float) -> None:
   [6] Khôi phục trạng thái thiết bị ONLINE
   [7] Chạy tự động liên hoàn tất cả kịch bản (Auto Demo Loop)
   [8] Tấn công sửa nhiệt độ VÀ tính lại SHA-256 -> Chỉ chữ ký ECDSA phát hiện được
+  [9] Rút cảm biến (thiết bị vẫn ONLINE) -> Báo MẤT TÍN HIỆU CẢM BIẾN
+  [10] Cắm lại cảm biến
+  [11] Xóa trộm 3 bản ghi quá nhiệt trên thẻ nhớ -> Báo THIẾU BẢN GHI
   [0] Thoát chương trình
 ====================================================================="""
     try:
         while True:
             print(menu_text)
-            choice = input("Nhập lựa chọn của bạn [0-8]: ").strip()
+            choice = input("Nhập lựa chọn của bạn [0-11]: ").strip()
             if choice == "1":
                 sim.send_normal_telemetry()
             elif choice == "2":
@@ -291,10 +327,14 @@ def run_interactive_menu(sim: GSPEdgeSimulator, interval: float) -> None:
                 run_auto_demo(sim, interval)
             elif choice == "8":
                 sim.send_tampered_packet(recompute_hash=True)
+            elif choice in ("9", "10"):
+                sim.set_sensor(is_ok=choice == "10")
+            elif choice == "11":
+                sim.send_with_deleted_records()
             elif choice == "0":
                 break
             else:
-                print("Lựa chọn không hợp lệ, vui lòng nhập từ 0 đến 8.")
+                print("Lựa chọn không hợp lệ, vui lòng nhập từ 0 đến 11.")
     except KeyboardInterrupt:
         print("\nĐã nhận lệnh ngắt từ bàn phím.")
 

@@ -1,4 +1,4 @@
-import type { Device, TelemetryPage, VerifyChainSummary } from "../types";
+import type { Device, SequenceGaps, TelemetryPage, VerifyChainSummary } from "../types";
 import { localInputToEndIso, localInputToIso } from "./time";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -58,6 +58,15 @@ export async function fetchTelemetry(
   params.set("limit", String(options.limit));
   if (options.cursor) params.set("cursor", options.cursor);
   return (await request(deviceUrl(deviceId, `telemetry?${params}`), options.signal)).json();
+}
+
+export async function fetchSequenceGaps(
+  deviceId: string,
+  options: { range: TimeRange; since?: Date; signal?: AbortSignal }
+): Promise<SequenceGaps> {
+  const params = rangeParams(options.range);
+  if (options.since) params.set("from", options.since.toISOString());
+  return (await request(deviceUrl(deviceId, `gaps?${params}`), options.signal)).json();
 }
 
 export async function fetchVerifyChain(deviceId: string): Promise<VerifyChainSummary> {

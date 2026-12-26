@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Iterable
 
 from app.alert_messages import LATE_AFTER_SECONDS, TAMPER_REASONS, VIETNAM_TIME, VIOLATION_LABELS, format_local_time
-from app.db import get_devices, verify_device_chain
+from app.db import get_devices
+from app.sequence_gaps import audit_device_chain
 from app.status_queries import get_last_tampering, get_recent_alerts, get_temperature_summary
 
 RECENT_ALERT_COUNT = 5
@@ -74,6 +75,8 @@ def _temperature_section(device: dict[str, Any], now: datetime) -> str:
     age_seconds = (now - device["latest_ts_rtc"]).total_seconds()
     if age_seconds > LATE_AFTER_SECONDS:
         lines.append("⚠️ Số liệu đã cũ, có thể thiết bị đang mất kết nối.")
+    if not device["sensor_ok"]:
+        lines.append("🔌 Cảm biến đang mất tín hiệu, đây là lần đo cuối cùng trước đó.")
     if not device["sig_verified"]:
         lines.append("⚠️ Bản ghi này không qua xác thực chữ ký, số liệu không đáng tin cậy.")
     return "\n".join(lines)
@@ -86,6 +89,7 @@ def _status_section(device: dict[str, Any], now: datetime) -> str:
     return "\n".join([
         f"📡 {_device_title(device)}",
         f"Trạng thái: {'🟢 Online' if device['is_online'] else '🔴 Offline'}",
+        f"Cảm biến: {'🟢 Bình thường' if device['sensor_ok'] else '🔴 Mất tín hiệu'}",
         "Liên lạc lần cuối: "
         + (f"{_local_time(last_seen)} ({_describe_age(last_seen, now)})" if last_seen else "chưa từng"),
         f"Pin: {battery}",
@@ -111,13 +115,14 @@ def _today_section(summary: dict[str, Any], start: datetime) -> str:
 
 
 def _integrity_section(device: dict[str, Any]) -> str:
-    chain = verify_device_chain(device["device_id"])
+    chain = audit_device_chain(device["device_id"])
     tampering = get_last_tampering(device["device_id"])
     lines = [
         f"🔐 {_device_title(device)}",
         f"Tổng số bản ghi: {chain['total_records']}",
         f"Chữ ký ECDSA hợp lệ: {chain['valid_records']}",
         f"Không qua xác thực: {chain['tampered_records']}",
+        f"Bản ghi bị thiếu (nhảy seq_no): {chain['missing_records']}",
     ]
     if tampering is None:
         return "\n".join([*lines, "Chưa phát hiện giả mạo."])
@@ -163,9 +168,9 @@ def _describe_age(moment: datetime, now: datetime) -> str:
 
 COMMANDS = {
     "nhietdo": Command("Nhiệt độ và độ ẩm hiện tại", temperature_reply),
-    "trangthai": Command("Kết nối, pin và firmware của thiết bị", status_reply),
+    "trangthai": Command("Kết nối, cảm biến, pin và firmware của thiết bị", status_reply),
     "canhbao": Command(f"{RECENT_ALERT_COUNT} cảnh báo nhiệt độ gần nhất", alerts_reply),
     "homnay": Command("Thống kê nhiệt độ trong ngày", today_reply),
-    "xacthuc": Command("Kết quả xác thực chữ ký và phát hiện giả mạo", integrity_reply),
+    "xacthuc": Command("Kết quả xác thực chữ ký, giả mạo và bản ghi bị thiếu", integrity_reply),
     "help": Command("Danh sách lệnh", help_reply),
 }

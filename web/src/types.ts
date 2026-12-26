@@ -16,6 +16,8 @@ export interface Device {
   alert_code: number | null;
   is_backfill: boolean | null;
   sig_verified: boolean | null;
+  sensor_ok: boolean;
+  sensor_changed_at: string | null;
 }
 
 export interface TelemetryRecord {
@@ -43,14 +45,35 @@ export interface TelemetryPage {
   items: TelemetryRecord[];
 }
 
+/** Khoảng seq_no bị nhảy giữa hai bản ghi đã xác thực. */
+export interface SequenceGap {
+  first_seq: number;
+  last_seq: number;
+  missing_count: number;
+  after_ts: string;
+  before_ts: string;
+  /** false: thẻ nhớ có thể còn đang đẩy bù. */
+  is_settled: boolean;
+}
+
+export interface SequenceGaps {
+  device_id: string;
+  gap_count: number;
+  missing_records: number;
+  pending_records: number;
+  items: SequenceGap[];
+}
+
 export interface VerifyChainSummary {
   device_id: string;
   total_records: number;
   valid_records: number;
   tampered_records: number;
   backfill_records: number;
+  gap_count: number;
+  missing_records: number;
   chain_intact: boolean;
-  gsp_compliance_status: "VERIFIED" | "COMPROMISED";
+  gsp_compliance_status: "VERIFIED" | "INCOMPLETE" | "COMPROMISED";
   first_record_at: string | null;
   last_record_at: string | null;
 }
@@ -64,6 +87,8 @@ export interface RealtimeStatusPayload {
   device_id: string;
   state: "ONLINE" | "OFFLINE";
   is_online: boolean;
+  /** null: bản tin không mang trạng thái cảm biến. */
+  sensor_ok: boolean | null;
   updated_at: string;
 }
 

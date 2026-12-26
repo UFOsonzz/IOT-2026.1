@@ -16,8 +16,10 @@ from app.db import (
     insert_audit_log,
     insert_telemetry,
     is_telemetry_stored,
+    record_sensor_state,
     update_device_status,
 )
+from app.sensor_state import SensorNotice
 from app.signature import SignatureStatus, build_canonical_string, compute_sha256_hex, verify_signature
 from app.telegram_notifier import TelegramNotifier
 
@@ -38,6 +40,8 @@ SUBSCRIBED_TOPICS = [
 # Độ dài cột trong telemetry_logs: cắt bớt để gói tin giả vẫn lưu được làm bằng chứng.
 SHA256_COLUMN_LENGTH = 64
 SIGNATURE_COLUMN_LENGTH = 160
+
+SENSOR_STATES = {"OK": True, "ERROR": False}
 
 
 def parse_measurement(payload: dict[str, Any], field: str) -> float:
@@ -257,6 +261,9 @@ class GSPMqttWorker:
     def _handle_status(self, topic_device_id: str, payload: dict[str, Any]) -> None:
         state_str = str(payload.get("state", "OFFLINE")).upper()
         is_online = state_str == "ONLINE"
+        # Bản tin LWT và firmware cũ không có trường sensor: giữ nguyên trạng thái đã biết.
+        sensor_ok = SENSOR_STATES.get(str(payload.get("sensor", "")).upper())
+        now = datetime.now(timezone.utc)
         update_device_status(topic_device_id, is_online)
 
         ws_event = {
@@ -265,10 +272,24 @@ class GSPMqttWorker:
                 "device_id": topic_device_id,
                 "state": state_str,
                 "is_online": is_online,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "sensor_ok": sensor_ok,
+                "updated_at": now.isoformat(),
             },
         }
         self._enqueue_ws_event(ws_event)
+        if sensor_ok is not None:
+            self._report_sensor_state(SensorNotice(topic_device_id, sensor_ok, int(now.timestamp())))
+
+    def _report_sensor_state(self, notice: SensorNotice) -> None:
+        try:
+            is_new = record_sensor_state(notice.device_id, notice.sensor_ok)
+        except psycopg2.OperationalError as exc:
+            # CSDL ngừng hoạt động không được làm mất cảnh báo hỏng cảm biến.
+            logger.error("Không ghi được trạng thái cảm biến của thiết bị %s: %s", notice.device_id, exc)
+            is_new = not notice.sensor_ok
+        if is_new:
+            logger.warning("Cảm biến của thiết bị %s: %s", notice.device_id, "OK" if notice.sensor_ok else "MẤT TÍN HIỆU")
+            self.notifier.notify_sensor(notice)
 
     def _handle_alert(self, topic_device_id: str, payload: dict[str, Any]) -> None:
         device_id = str(payload.get("device_id", topic_device_id))

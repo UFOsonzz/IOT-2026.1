@@ -9,6 +9,7 @@ import pytest
 from app import telegram_client, telegram_setup
 from app.alert_messages import late_violation_message
 from app.late_violations import LateViolationDigest
+from app.sensor_state import MIN_INTERVAL_SECONDS, SensorNotice, SensorStateDigest
 from app.telegram_client import TelegramClient, TelegramConfig, TelegramError
 from app.telegram_notifier import RETRY_WINDOW_SECONDS, TelegramNotifier
 
@@ -145,6 +146,38 @@ def test_digest_is_delivered_by_the_background_thread(monkeypatch):
     finally:
         notifier.stop()
     assert "GỬI TRỄ" in client.sent[0][1]
+
+
+def test_first_sensor_change_is_immediate_and_the_final_state_is_always_reported():
+    clock = Clock()
+    digest = SensorStateDigest(clock)
+
+    def change(sensor_ok, wait=1):
+        clock.now += wait
+        digest.update(SensorNotice("T1", sensor_ok, 1000))
+        return [notice.sensor_ok for notice in digest.pop_ready()]
+
+    assert change(False) == [False]
+    assert change(True) == [] and change(False) == [] and change(True) == []
+    clock.now += MIN_INTERVAL_SECONDS
+    assert [notice.sensor_ok for notice in digest.pop_ready()] == [True]
+    # Lỗi lại rồi hồi phục trong lúc chờ: trạng thái không đổi so với tin trước nên không gửi thêm.
+    assert change(False) == [] and change(True) == []
+    clock.now += MIN_INTERVAL_SECONDS
+    assert digest.pop_ready() == [] and len(digest) == 0
+    assert change(False) == [False]
+
+
+def test_sensor_messages_are_delivered_by_the_background_thread():
+    client = FakeClient()
+    notifier = TelegramNotifier(CONFIG, client)
+    notifier.start()
+    try:
+        notifier.notify_sensor(SensorNotice("T1", False, 1000))
+        assert client.settled.wait(5)
+    finally:
+        notifier.stop()
+    assert "MẤT TÍN HIỆU CẢM BIẾN" in client.sent[0][1] and "T1" in client.sent[0][1]
 
 
 def test_unsent_messages_are_logged_on_stop(caplog):

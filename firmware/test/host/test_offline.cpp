@@ -209,6 +209,84 @@ static void testBadSectorIsSkipped() {
     std::puts("PASS sync: damaged sector skipped after retries, dead card loses nothing");
 }
 
+static void testShortReadGlitchKeepsCardMounted() {
+    SD = MockSD();
+    OfflineBuffer buffer;
+    buffer.begin();
+    for (uint32_t seq = 1; seq <= 3; ++seq) assert(buffer.append(packet(seq)));
+    TelemetryPacket out;
+    SD.failReads = SD_READ_ATTEMPTS - 1;
+    for (int i = 1; i < SD_READ_ATTEMPTS; ++i) {
+        assert(buffer.peek(out) == OfflineBuffer::ReadResult::IO_ERROR && buffer.isReady());
+    }
+    assert(isRecord(buffer, out) && out.seq_no == 1); // Nothing skipped.
+
+    // A success clears the count: separate glitches never add up to an unmount.
+    SD.failReads = SD_READ_ATTEMPTS - 1;
+    for (int i = 1; i < SD_READ_ATTEMPTS; ++i) assert(!isRecord(buffer, out));
+    assert(buffer.isReady() && isRecord(buffer, out) && out.seq_no == 1);
+    assert(SD.mountAttempts == 1);
+    std::puts("PASS sync: short read glitch retried without unmounting the card");
+}
+
+static void failUntilUnmounted(OfflineBuffer& buffer) {
+    TelemetryPacket out;
+    SD.failReads = SD_READ_ATTEMPTS;
+    for (int i = 0; i < SD_READ_ATTEMPTS; ++i) assert(!isRecord(buffer, out));
+    assert(!buffer.isReady() && SD.failReads == 0);
+}
+
+static void testRemountSchedule() {
+    SD = MockSD();
+    OfflineBuffer buffer;
+    buffer.begin();
+    for (uint32_t seq = 1; seq <= 3; ++seq) assert(buffer.append(packet(seq)));
+
+    // A card that was working is retried quickly, then at the slow interval.
+    failUntilUnmounted(buffer);
+    SD.inserted = false;
+    mockMillis += SD_FIRST_REMOUNT_MS - 1;
+    buffer.maintain();
+    assert(SD.mountAttempts == 1);
+    mockMillis += 1;
+    buffer.maintain();
+    assert(SD.mountAttempts == 2 && !buffer.isReady());
+    mockMillis += SD_REMOUNT_MS - 1;
+    buffer.maintain();
+    assert(SD.mountAttempts == 2);
+    SD.inserted = true;
+    mockMillis += 1;
+    buffer.maintain();
+    assert(SD.mountAttempts == 3 && buffer.isReady());
+
+    // Mounts but cannot be read: no quick retry, or Core 1 would do nothing but remount.
+    failUntilUnmounted(buffer);
+    mockMillis += SD_FIRST_REMOUNT_MS;
+    buffer.maintain();
+    assert(SD.mountAttempts == 3);
+    mockMillis += SD_REMOUNT_MS - SD_FIRST_REMOUNT_MS;
+    buffer.maintain();
+    assert((drain(buffer) == std::vector<uint32_t>{1, 2, 3}));
+    std::puts("PASS MicroSD journal: quick first remount, slow afterwards, no remount loop");
+}
+
+static void testMountFailureIsLogged() {
+    SD = MockSD();
+    SD.inserted = false;
+    Serial.output.clear();
+    OfflineBuffer buffer;
+    buffer.begin();
+    assert(Serial.output.find("Mount failed (attempt 1") != std::string::npos);
+    assert(Serial.output.find("card not responding") != std::string::npos);
+    SD.inserted = true;
+    SD.writeBudget = 0; // The card answers but the journal cannot be created.
+    mockMillis += SD_REMOUNT_MS;
+    buffer.maintain();
+    assert(Serial.output.find("Mount failed (attempt 2") != std::string::npos);
+    assert(Serial.output.find("journal unusable") != std::string::npos);
+    std::puts("PASS MicroSD journal: every failed mount reports its reason");
+}
+
 int main() {
     testAppend();
     testPowerLossMidWrite();
@@ -218,4 +296,7 @@ int main() {
     testCorruptLinesSkipped();
     testReadOnlyCardStillDrains();
     testBadSectorIsSkipped();
+    testShortReadGlitchKeepsCardMounted();
+    testRemountSchedule();
+    testMountFailureIsLogged();
 }
