@@ -36,6 +36,8 @@ flowchart LR
 
 Dữ liệu chỉ đi một chiều từ thiết bị về máy chủ. Ngưỡng cài sẵn là ngưỡng vaccine; phần thủy hải sản đông lạnh (-20°C đến -40°C) nằm trong phạm vi đề tài nhưng firmware chưa hỗ trợ.
 
+Xem hệ thống chạy trên mạch thật trong [video demo](https://drive.google.com/drive/folders/10hPGyCS2yaN1mbGYFDPPzhpIhZmluPCI) (gần 13 phút), hoặc đọc [báo cáo đồ án](docs/05_final_report/final_report.pdf).
+
 ## Chạy thử trên máy của bạn
 
 Bạn không cần mạch thật. Bốn bước dưới đây dùng một phần mềm mô phỏng thay cho thiết bị. Nếu có sẵn linh kiện, làm xong bước 2 thì chuyển sang [phần dùng mạch thật](#dùng-mạch-thật).

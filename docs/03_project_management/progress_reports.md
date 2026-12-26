@@ -140,3 +140,27 @@ Cập nhật kết quả thực tế, sự cố kỹ thuật và kế hoạch th
 - Tổng điểm tự chấm là 80/100, trong đó điểm báo cáo và trình bày là tạm tính cho tới Sprint 6.
 - Cần nhật ký công việc và đánh giá chéo để thể hiện đóng góp của từng thành viên, vì trưởng nhóm đang commit thay cả nhóm.
 - PBI-16 và đợt vận hành 7 ngày (PBI-20) quyết định mức điểm của tiêu chí nặng nhất, xây dựng hệ thống (35 điểm).
+
+---
+
+## Sprint 6: Bàn giao và bảo vệ
+
+**Cập nhật:** 2026-12-26  
+**Mục tiêu:** Hoàn tất báo cáo, video demo và bàn giao hệ thống.
+
+| PBI | Hạng mục | Trạng thái | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| PBI-22 | Kiểm thử bàn giao chéo | 📋 Planned | Chưa có nhóm khác dựng lại hệ thống |
+| PBI-23 | Báo cáo hoàn chỉnh | ✅ Done | [final_report.pdf](../05_final_report/final_report.pdf), 45 trang |
+| PBI-24 | Video demo dự phòng | ✅ Done | [Google Drive](https://drive.google.com/drive/folders/10hPGyCS2yaN1mbGYFDPPzhpIhZmluPCI), 12 phút 44 giây, quay trên mạch thật |
+| PBI-25 | Thu hồi mật khẩu mặc định | 📋 Planned | `docker-compose.yml` còn giá trị mặc định |
+
+### Phần mềm bổ sung
+
+- Phát hiện mất tín hiệu cảm biến và khoảng `seq_no` bị thiếu, báo lên Web; lỗi cảm biến báo thêm qua Telegram.
+- Thiết kế lại Web Dashboard, đưa cảnh báo và nhiệt độ hiện tại lên đầu trang.
+
+### Việc còn tồn đọng
+
+- PBI-16 (Sprint 4) và đợt vận hành 7 ngày PBI-20, PBI-21 (Sprint 5) chưa làm.
+- Chưa rõ nguyên nhân hai đợt mất mạng làm thiếu 61 bản ghi, xem [kết quả Sprint 6](../02_testing_and_handover/test_plan_and_report.md#kết-quả-sprint-6-2026-12-25-commit-d812bed).

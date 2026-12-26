@@ -13,6 +13,8 @@
 
 - Kiến trúc hệ thống 4 lớp: [03_system_architecture.md](../01_technical_dossier/03_system_architecture.md).
 - Sơ đồ đấu nối và gán chân: [04_hardware_wiring.md](../01_technical_dossier/04_hardware_wiring.md).
+- Báo cáo đồ án: [final_report.pdf](../05_final_report/final_report.pdf).
+- Video demo trên mạch thật: [Google Drive](https://drive.google.com/drive/folders/10hPGyCS2yaN1mbGYFDPPzhpIhZmluPCI).
 
 ---
 
