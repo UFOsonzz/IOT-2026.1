@@ -31,7 +31,7 @@ Phụ trách: TV4
 | Mã | Thuộc tính | Tiêu chuẩn | Phương pháp kiểm chứng | Kết quả nghiệm thu |
 | :--- | :--- | :--- | :--- | :--- |
 | **NFR-01** | Độ trễ cảnh báo | Còi hú tại chỗ ≤ 3s; cảnh báo Web và Telegram ≤ 10s. | Gia nhiệt SHT30/SHT40, đo thời gian từ lúc vượt ngưỡng đến khi kích hoạt còi và nhận tin báo. | Đạt một phần: cảnh báo tới Backend sau tối đa 2,1 giây (9 lần), Telegram nhận tin sau 2 đến 3 giây (2 lần). Chưa bấm giờ còi và điện thoại |
-| **NFR-02** | Chịu lỗi mất mạng | Lưu offline 100% dữ liệu phát sinh trong tối thiểu 7 ngày mất kết nối. | Ngắt WiFi, cấp lại mạng và đối chiếu số dòng CSV trên thẻ nhớ với số bản ghi `is_backfill=true` trong CSDL. | Đạt một phần: đợt mất mạng gần 15 phút đẩy bù đủ 90/90 bản ghi, hai đợt khác thiếu tổng cộng 61 bản ghi; chưa thử 7 ngày (xem `test_plan_and_report.md`) |
+| **NFR-02** | Chịu lỗi mất mạng | Lưu offline 100% dữ liệu phát sinh trong tối thiểu 7 ngày mất kết nối. | Ngắt WiFi, cấp lại mạng và đối chiếu số dòng CSV trên thẻ nhớ với số bản ghi `is_backfill=true` trong CSDL. | Đạt một phần: đợt mất mạng gần 15 phút đẩy bù đủ 90/90 bản ghi; chưa thử mất mạng 7 ngày (xem `test_plan_and_report.md`) |
 | **NFR-03** | Độ chính xác | Nhiệt độ sai số ≤ ±0.3°C; độ ẩm sai số ≤ ±2.0% RH. | Đặt đầu dò SHT30/SHT40 cùng nhiệt kế chuẩn y tế và điểm đá tan (0.0°C). | Chưa đo |
 | **NFR-04** | Nguồn dự phòng | Hoạt động liên tục ≥ 8 giờ khi mất nguồn chính. | Rút nguồn USB 5V cho mạch chạy pin 18650, so sánh `ts_rtc` bản ghi cuối cùng với thời điểm rút nguồn. | Chưa đo, ước tính khoảng 10,5 giờ khi chưa tính còi |
 

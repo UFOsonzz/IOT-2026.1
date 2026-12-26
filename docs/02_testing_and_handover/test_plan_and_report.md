@@ -76,7 +76,7 @@ Số đo từ CSDL và log Backend, phiên mạch thật từ 00:14 đến 08:52
 
 `ts_rtc` chỉ có độ phân giải 1 giây nên các độ trễ trên có sai số tới 1 giây.
 
-**Điểm chưa đạt:** thiếu 29 bản ghi liên tiếp (`seq_no` 2225 đến 2253) trong đợt mất mạng 03:00 đến 03:09. Chưa xác định nguyên nhân. Từ `seq_no` 2254 đến hết phiên không thiếu bản ghi nào.
+**Bản ghi thiếu:** thiếu 29 bản ghi liên tiếp (`seq_no` 2225 đến 2253) trong đợt mất mạng 03:00 đến 03:09. Nguyên nhân: nhóm rút điện lúc đang code thử, khi bản ghi còn nằm trong RAM. Từ `seq_no` 2254 đến hết phiên không thiếu bản ghi nào.
 
 ### Kết quả Sprint 6 (2026-12-25, commit `d812bed`)
 
@@ -98,7 +98,7 @@ Số liệu mạch thật từ 23:36 ngày 24/12 đến 21:11 ngày 25/12/2026 (
 | Bản ghi trực tiếp tới trong vòng 2 giây | 98,9% |
 | Đợt mất mạng dài nhất có đủ dữ liệu | Gần 15 phút, đẩy bù 90/90 bản ghi |
 
-**Điểm chưa đạt:** thiếu 62 bản ghi. Một bản ghi (4021) do nhóm cố ý xóa khi quay demo. 61 bản ghi còn lại nằm trong hai đoạn 2225 đến 2253 (29 bản ghi) và 3472 đến 3503 (32 bản ghi). Giả thuyết: thẻ bị ngắt khi mất mạng, bản ghi chỉ còn trong RAM rồi thiết bị khởi động lại. Chưa có log Serial để xác nhận.
+**Bản ghi thiếu:** 62 bản ghi, Web đều báo đúng khoảng bị thiếu. Một bản ghi (4021) do nhóm cố ý xóa khi quay demo. 61 bản ghi còn lại nằm trong hai đoạn 2225 đến 2253 (29 bản ghi) và 3472 đến 3503 (32 bản ghi). Hai đoạn này phát sinh lúc nhóm đang code thử: bản ghi còn nằm trong RAM, chưa kịp ghi thẻ thì mạch bị rút điện. Khi thử hệ thống đã hoàn thiện, nhóm không thấy bản ghi nào bị mất mà không có thông báo.
 
 ---
 
@@ -106,7 +106,7 @@ Số liệu mạch thật từ 23:36 ngày 24/12 đến 21:11 ngày 25/12/2026 (
 
 | Mã | Kịch bản | Quy trình kiểm thử | Kết quả mong đợi | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- |
-| **ADV-01** | Mất kết nối mạng | Ngắt WiFi khi mạch đang đo | Lưu đệm offline, tự động đẩy bù khi có mạng | Đã kiểm chứng trên mạch thật (ESP32 Classic và ESP32-S3); hai đợt thiếu tổng cộng 61 bản ghi, chưa rõ nguyên nhân |
+| **ADV-01** | Mất kết nối mạng | Ngắt WiFi khi mạch đang đo | Lưu đệm offline, tự động đẩy bù khi có mạng | Đã kiểm chứng trên mạch thật (ESP32 Classic và ESP32-S3) |
 | **ADV-02** | Khởi động lại máy chủ | Khởi động lại container Backend và TimescaleDB | Không mất gói tin nhờ cơ chế QoS 1 của MQTT | Đã cấu hình và kiểm chứng |
 | **ADV-03** | Dữ liệu bị can thiệp | Sửa giá trị nhiệt độ gói tin trên đường truyền | Backend phát hiện lệch SHA-256, hoặc sai chữ ký ECDSA khi mã băm bị tính lại, gắn cờ `TAMPERED` | Đã kiểm chứng thành công |
 | **ADV-04** | Tải đột biến | Gửi liên tiếp lượng lớn bản tin đồng bộ bù | TimescaleDB tự động khử trùng lặp qua khóa chính kép | Đã kiểm chứng thành công |

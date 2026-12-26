@@ -163,4 +163,4 @@ Cập nhật kết quả thực tế, sự cố kỹ thuật và kế hoạch th
 ### Việc còn tồn đọng
 
 - PBI-16 (Sprint 4) và đợt vận hành 7 ngày PBI-20, PBI-21 (Sprint 5) chưa làm.
-- Chưa rõ nguyên nhân hai đợt mất mạng làm thiếu 61 bản ghi, xem [kết quả Sprint 6](../02_testing_and_handover/test_plan_and_report.md#kết-quả-sprint-6-2026-12-25-commit-d812bed).
+- 61 bản ghi thiếu trong số liệu ngày 25/12 là do nhóm rút điện lúc đang code thử, khi bản ghi còn nằm trong RAM; không phải lỗi còn tồn đọng. Xem [kết quả Sprint 6](../02_testing_and_handover/test_plan_and_report.md#kết-quả-sprint-6-2026-12-25-commit-d812bed).

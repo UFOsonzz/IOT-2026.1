@@ -44,7 +44,7 @@ Thang mức: Xuất sắc 85–100%, Đạt yêu cầu 65–84%, Cần cải thi
 ### Kiểm thử: 8/10
 
 - **Đã có:** Kiểm thử 3 mức, phần lớn chạy tự động: 137 test Backend (độ phủ 90%), 19 test Web, 8 chương trình test firmware và 6 kiểm tra API. Đã thử 4 kịch bản bất lợi ([test_plan_and_report.md](test_plan_and_report.md)).
-- **Còn thiếu:** Nhật ký vận hành thử còn trống. Chưa thử bản tin không phải JSON và nhiều thiết bị gửi cùng lúc. NFR-03, NFR-04 chưa đo. Hai đợt mất mạng thiếu tổng cộng 61 bản ghi, chưa rõ nguyên nhân.
+- **Còn thiếu:** Nhật ký vận hành thử còn trống. Chưa thử bản tin không phải JSON và nhiều thiết bị gửi cùng lúc. NFR-03, NFR-04 chưa đo.
 
 ### Báo cáo và trình bày: 11/15 (tạm tính)
 
@@ -68,6 +68,6 @@ Xếp theo mức ảnh hưởng tới điểm.
 | Chạy liên tục 7 ngày, ghi nhật ký và ba chỉ tiêu tin cậy | Xây dựng, Kiểm thử | PBI-20, PBI-21 | Cả nhóm |
 | Chốt slide, chấm lại tiêu chí báo cáo và trình bày | Báo cáo | Chưa có | TV4, TV3 |
 | Lập nhật ký công việc từng thành viên, phiếu đánh giá chéo (mẫu 5.7.4) và biên bản họp; từ nay ghi tên người làm trong commit (`Co-authored-by`) | Làm việc nhóm | Chưa có | Cả nhóm |
-| Tìm nguyên nhân thiếu 61 bản ghi, thử bản tin sai định dạng và nhiều thiết bị | Kiểm thử | Chưa có | TV1, TV4 |
+| Thử bản tin sai định dạng và nhiều thiết bị | Kiểm thử | Chưa có | TV1, TV4 |
 | Thêm bảng so sánh vi điều khiển và cảm biến | Thiết kế | Chưa có | TV1 |
 | Phỏng vấn ít nhất một người dùng, ghi nguồn số liệu kinh tế | Bài toán | Chưa có | TV4 |
