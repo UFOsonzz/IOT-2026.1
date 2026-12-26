@@ -48,7 +48,7 @@ Thang mức: Xuất sắc 85–100%, Đạt yêu cầu 65–84%, Cần cải thi
 
 ### Báo cáo và trình bày: 11/15 (tạm tính)
 
-- **Đã có:** Bảy trong tám thành phần hồ sơ kỹ thuật, gồm bảng chân kết nối và nhật ký 16 lỗi kèm bài học. Có kịch bản demo 10 bước, [báo cáo 45 trang](../05_final_report/final_report.pdf) kèm ảnh giao diện và [video demo](https://drive.google.com/drive/folders/10hPGyCS2yaN1mbGYFDPPzhpIhZmluPCI) quay trên mạch thật.
+- **Đã có:** Bảy trong tám thành phần hồ sơ kỹ thuật, gồm bảng chân kết nối và nhật ký 16 lỗi kèm bài học. Có kịch bản demo 10 bước, [báo cáo 51 trang](../05_final_report/final_report.pdf) kèm ảnh giao diện và [video demo](https://drive.google.com/drive/folders/10hPGyCS2yaN1mbGYFDPPzhpIhZmluPCI) quay trên mạch thật.
 - **Còn thiếu:** Slide chưa có trong kho mã. Cần chấm lại tiêu chí này sau khi chốt slide.
 
 ### Làm việc nhóm: 4/5

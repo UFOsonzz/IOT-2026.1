@@ -151,7 +151,7 @@ Cập nhật kết quả thực tế, sự cố kỹ thuật và kế hoạch th
 | PBI | Hạng mục | Trạng thái | Ghi chú |
 | :--- | :--- | :--- | :--- |
 | PBI-22 | Kiểm thử bàn giao chéo | 📋 Planned | Chưa có nhóm khác dựng lại hệ thống |
-| PBI-23 | Báo cáo hoàn chỉnh | ✅ Done | [final_report.pdf](../05_final_report/final_report.pdf), 45 trang |
+| PBI-23 | Báo cáo hoàn chỉnh | ✅ Done | [final_report.pdf](../05_final_report/final_report.pdf), 51 trang |
 | PBI-24 | Video demo dự phòng | ✅ Done | [Google Drive](https://drive.google.com/drive/folders/10hPGyCS2yaN1mbGYFDPPzhpIhZmluPCI), 12 phút 44 giây, quay trên mạch thật |
 | PBI-25 | Thu hồi mật khẩu mặc định | 📋 Planned | `docker-compose.yml` còn giá trị mặc định |
 
